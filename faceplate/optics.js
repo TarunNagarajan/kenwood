@@ -54,6 +54,10 @@ export function coatedCover(contour) {
         float noise = fract(sin(dot(floor(coverUv * vec2(2203.,1289.)),
                            vec2(12.9898,78.233))) * 43758.5453);
         float wear = step(.9984,noise) * (.02 + (tubeSoft + bounce) * .08);
+        vec2 smudge = (coverUv - vec2(.735,.74)) * vec2(26.,19.);
+        float print = exp(-dot(smudge,smudge)*.36) *
+          pow(.5+.5*sin(26.*length(smudge)+3.*sin(smudge.y*2.3)),12.);
+        wear += print * (.007 + .018*tubeSoft);
         float directional = step(.0,reflected.z);
         vec3 radiance = vec3(.069,.023,.091) * (.15 + grazing) +
           directional * (vec3(.93,1.07,1.29)*(tube*.82 + tubeSoft*.18 + second*.55)

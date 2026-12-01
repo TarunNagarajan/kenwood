@@ -2,11 +2,11 @@ import {
   ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CylinderGeometry,
   ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, RepeatWrapping,
-  Scene, Shape, SRGBColorSpace, Vector3, WebGLRenderer
+  Scene, Shape, SRGBColorSpace, PointLight, Vector3, WebGLRenderer
 } from './vendor/renderer.js';
 import { createPhosphor } from './scope.js';
 import { makeStudio } from './studio.js';
-import { formedSurface } from './surface.js';
+import { finishMap, formedSurface } from './surface.js';
 import { cameraImage } from './imaging.js';
 import { coatedCover, violetFilter, emissiveInk, matrixText } from './optics.js';
 
@@ -79,9 +79,12 @@ export function createDeck(stage, pixels) {
 
   const material = (color, metalness, roughness, extra = {}) => new MeshStandardMaterial({ color, metalness, roughness, ...extra });
   const grain = brushedGrain();
+  const satin = finishMap('satin');
+  const molded = finishMap('molded');
   // The edge trim is painted, cast material. Only the chassis is brushed metal.
   const aluminum = new MeshPhysicalMaterial({
-    color: '#a3a2a2', metalness: .66, roughness: .32, clearcoat: .18,
+    color: '#a3a2a2', metalness: .66, roughness: .41, clearcoat: .18,
+    roughnessMap: satin, bumpMap: satin, bumpScale: .025,
     clearcoatRoughness: .29, envMapIntensity: .91
   });
   const milledRim = new MeshPhysicalMaterial({
@@ -95,7 +98,8 @@ export function createDeck(stage, pixels) {
     clearcoatRoughness: .21, envMapIntensity: .73
   });
   const keyPlastic = new MeshPhysicalMaterial({
-    color: '#15171a', roughness: .32, clearcoat: .38, clearcoatRoughness: .23
+    color: '#15171a', roughness: .44, clearcoat: .38, clearcoatRoughness: .23,
+    roughnessMap: molded, bumpMap: molded, bumpScale: .018
   });
   const blackout = material('#030306', 0, .84);
   const graphite = material('#101218', .17, .37);
@@ -359,7 +363,9 @@ export function createDeck(stage, pixels) {
 
   const lensFilm = violetFilter();
   const lensCover = coatedCover(curve(lens, 4.5).getPoints(9));
-  root.add(lensFilm, lensCover);
+  const phosphorSpill = new PointLight(0x3445ff,3,22,2);
+  phosphorSpill.position.set(-1.5,37.1,9.9);
+  root.add(lensFilm, lensCover, phosphorSpill);
   const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 96, 37.1, true);
   phosphor.position.set(-1.5,50.3,6.03);
   phosphor.renderOrder=2;
@@ -368,7 +374,7 @@ export function createDeck(stage, pixels) {
   const displayTexture=colorMap(readout);
   const print=place(new PlaneGeometry(100,50.8), emissiveInk(displayTexture), -1.5,57.8,6.11);
   print.renderOrder=3;
-  doorMeshes.push(lensFilm, phosphor, print, lensCover);
+  doorMeshes.push(lensFilm, phosphor, print, lensCover, phosphorSpill);
   const hinge=new Group();
   const door=new Group();
   hinge.position.set(0,23,3.35);
@@ -515,9 +521,24 @@ export function createDeck(stage, pixels) {
       frameCamera();
       syncReadout();
       phosphorData.needsUpdate=true;
+      let intensity=0;
+      for(let i=0;i<pixels.length;i+=4) intensity+=pixels[i]+pixels[i+1]*.37;
+      phosphorSpill.intensity=(night?9.5:3.8)*intensity/(255*pixels.length/4);
       lensFilm.getWorldPosition(focus).applyMatrix4(camera.matrixWorldInverse);
       optics.draw(scene,camera,-focus.z);
     },
-    dispose() { document.body.classList.remove('physical'); resize.disconnect(); studio.dispose(); optics.dispose(); renderer.dispose(); }
+    dispose() {
+      document.body.classList.remove('physical');
+      resize.disconnect();
+      studio.dispose(); optics.dispose();
+      for (const texture of [grain,satin,molded,displayTexture,phosphorData]) texture.dispose();
+      root.traverse((item)=>{
+        if (!item.isMesh) return;
+        item.geometry.dispose();
+        item.material.map?.dispose();
+        item.material.dispose();
+      });
+      renderer.dispose();
+    }
   };
 }
