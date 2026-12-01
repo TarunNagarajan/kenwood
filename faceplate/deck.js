@@ -140,7 +140,15 @@ export function createDeck(stage, pixels) {
     ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     const lines=txt.split('\n');
     ctx.font = `${opts.italic ? 'italic ' : ''}${opts.weight ?? 600} ${lines.length>1?68:106}px ${opts.font ?? 'Arial'}`;
-    lines.forEach((line,i)=>ctx.fillText(line,384,76+(i-(lines.length-1)/2)*63,740));
+    if (lines.length === 1) ctx.fillText(txt,384,76,740);
+    else {
+      const widest = Math.max(...lines.map(line=>ctx.measureText(line).width));
+      ctx.save();
+      ctx.translate(384,0);
+      ctx.scale((opts.stroke ? 618 : 650)/widest,1);
+      lines.forEach((line,i)=>ctx.fillText(line,0,76+(i-(lines.length-1)/2)*58));
+      ctx.restore();
+    }
     if (opts.stroke) {
       ctx.strokeStyle=opts.color ?? '#ded9c2';ctx.lineWidth=14;
       ctx.beginPath();ctx.roundRect(20,5,728,132,18);ctx.stroke();
@@ -188,7 +196,7 @@ export function createDeck(stage, pixels) {
       depth:.66, bevelSize:.22, bevelThickness:.18, bevelSegments:2, curveSegments:7
     }),zinc,side*88.30,48.4,-77);
     sidePlate.rotation.y=side*Math.PI/2;
-    const liner=box(.19,89.8,134,gasket,side*88.18,48.4,-77);
+    const liner=box(.19,89.8,134,gasket,side*88.63,48.4,-77);
     liner.castShadow=false;
     for (const z of [-12,-143]) box(.35,93.2,.54,graphite,side*89.15,48.8,z);
     for (const z of [-28,-73,-128]) {
@@ -241,7 +249,7 @@ export function createDeck(stage, pixels) {
   const rightTrim=[[80,22],[85,38],[86,62],[84,86],[84,93],[79,97],
     [86,97],[88,90],[88,23]];
   relief(leftTrim,aluminum,0,0,1,3.1,.65,3.2);
-  relief(rightTrim,aluminum,0,0,1.1,3.2,.75,2.3);
+  relief(rightTrim,aluminum,0,0,.985,3.08,.75,2.3);
   const crown=(x,y,u,v)=>4.97 + 1.58 * Math.pow(Math.sin(Math.PI*u),.78) *
     (.59 + .39*Math.sin(Math.PI*v)) + .11*(u-.5);
   for (const [outline,radius] of [[leftTrim,3.2],[rightTrim,2.3]]) {
@@ -298,8 +306,9 @@ export function createDeck(stage, pixels) {
   function key({ x,y,w,h,label,command,mode,ink,mat=keyPlastic,points=rect(w,h),z=5.61,d=.77, angle=0 }) {
     const group = new Group(); group.position.set(x,y,z); group.rotation.z=angle;
     root.add(group);
-    relief(points,gasket,0,-.15,-.18,.28,.88,2.6,group);
-    relief(points,mat,0,0,.15,d,.43,1.48,group);
+    relief(points,gasket,0,-.15,-.18,.28,.82,2.6,group);
+    const keyCap=relief(points,mat,0,0,.15,d,.43,1.48,group);
+    keyCap.receiveShadow=false;
     text(label,w*.80,Math.min(2.64,h*.55),0,0,d+.635,{ color: ink ?? '#c9cf9e', weight: 850, parent: group });
     const hit = document.createElement('button');
     if (command) hit.dataset.command=command;
@@ -371,6 +380,7 @@ export function createDeck(stage, pixels) {
 
   let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=false, changed=true;
   const vector = new Vector3();
+  const focus = new Vector3();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const resize=new ResizeObserver(()=>{
     camera.aspect=stage.clientWidth/Math.max(1,stage.clientHeight);
@@ -505,7 +515,8 @@ export function createDeck(stage, pixels) {
       frameCamera();
       syncReadout();
       phosphorData.needsUpdate=true;
-      optics.draw(scene,camera);
+      lensFilm.getWorldPosition(focus).applyMatrix4(camera.matrixWorldInverse);
+      optics.draw(scene,camera,-focus.z);
     },
     dispose() { document.body.classList.remove('physical'); resize.disconnect(); studio.dispose(); optics.dispose(); renderer.dispose(); }
   };

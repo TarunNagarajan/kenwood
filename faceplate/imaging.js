@@ -1,6 +1,6 @@
 import {
-  Camera, HalfFloatType, LinearFilter, Mesh, PlaneGeometry, Scene, ShaderMaterial,
-  Vector2, WebGLRenderTarget
+  Camera, DepthTexture, HalfFloatType, LinearFilter, Mesh, PlaneGeometry, Scene, ShaderMaterial,
+  UnsignedIntType, Vector2, WebGLRenderTarget
 } from './vendor/renderer.js';
 
 const screenVertex = `
@@ -37,8 +37,15 @@ const blurFragment = `
 const gradeFragment = `
   uniform sampler2D image;
   uniform sampler2D halation;
+  uniform sampler2D sceneDepth;
+  uniform float focusDistance;
+  uniform vec2 clipPlane;
   uniform vec2 pixel;
   varying vec2 uvScreen;
+  float distanceAt(vec2 uv) {
+    float depth = texture2D(sceneDepth, uv).r;
+    return clipPlane.x*clipPlane.y / (clipPlane.y - depth*(clipPlane.y-clipPlane.x));
+  }
   void main() {
     vec2 fromCenter = uvScreen - .5;
     float radius2 = dot(fromCenter, fromCenter);
@@ -46,6 +53,22 @@ const gradeFragment = `
     vec3 sceneColor = texture2D(image, uvScreen).rgb;
     sceneColor.r = texture2D(image, uvScreen + separation).r;
     sceneColor.b = texture2D(image, uvScreen - separation).b;
+    float distance = distanceAt(uvScreen);
+    float coc = min(7.5, abs(1. - focusDistance/max(1.,distance))*20.);
+    if (coc >= .8) {
+      vec3 blended = sceneColor * 2.;
+      float mass = 2.;
+      for (int tap=0; tap<7; tap++) {
+        float angle=float(tap)*.8975979;
+        vec2 offset = pixel*coc * vec2(cos(angle),sin(angle));
+        float nearbyDepth = distanceAt(uvScreen+offset);
+        // Lens blur must not drag the wall across the opaque silhouette.
+        float weight = 1.-smoothstep(7., 27., abs(distance-nearbyDepth));
+        blended += texture2D(image, uvScreen+offset).rgb*weight;
+        mass += weight;
+      }
+      sceneColor = blended/mass;
+    }
     vec3 glow = texture2D(halation, uvScreen).rgb;
     sceneColor += glow * vec3(.38, .35, .49);
     sceneColor *= 1. - radius2 * .48;
@@ -67,8 +90,9 @@ export function cameraImage(renderer) {
   }
   const lit = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter,
-    samples: Math.min(2, renderer.capabilities.maxSamples)
+    samples: Math.min(4, renderer.capabilities.maxSamples)
   });
+  lit.depthTexture = new DepthTexture(1, 1, UnsignedIntType);
   const blur = [0,1].map(() => new WebGLRenderTarget(1, 1, {
     type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false
   }));
@@ -81,7 +105,11 @@ export function cameraImage(renderer) {
   });
   const grade = new ShaderMaterial({
     vertexShader: screenVertex, fragmentShader: gradeFragment,
-    uniforms: { image: { value: lit.texture }, halation: { value: blur[1].texture }, pixel: { value: new Vector2() } },
+    uniforms: {
+      image: { value: lit.texture }, halation: { value: blur[1].texture },
+      sceneDepth: { value: lit.depthTexture }, focusDistance: { value: 330 },
+      clipPlane: { value: new Vector2() }, pixel: { value: new Vector2() }
+    },
     depthTest: false, depthWrite: false
   });
   const rectangle = new Mesh(quad, grade);
@@ -94,7 +122,9 @@ export function cameraImage(renderer) {
       for (const target of blur) target.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
       grade.uniforms.pixel.value.set(1/w, 1/h);
     },
-    draw(scene, camera) {
+    draw(scene, camera, focusDistance) {
+      grade.uniforms.focusDistance.value = focusDistance;
+      grade.uniforms.clipPlane.value.set(camera.near, camera.far);
       renderer.setRenderTarget(lit);
       renderer.render(scene, camera);
       rectangle.material = filter;
