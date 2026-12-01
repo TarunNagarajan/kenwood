@@ -13,7 +13,7 @@ cargo run --release
 cargo run --release -- "D:\Music\Album" "D:\Music\single.flac"
 ```
 
-No arguments plays the synthesized demo. File arguments keep their order. Directories expand recursively in filename order. Supported formats include MP3, FLAC, WAV, Ogg Vorbis, and AAC in M4A. Playback advances through the queue and stops after its last track. Space starts it again. Seeking and duration information depend on the decoder and file.
+No arguments plays the synthesized demo. File arguments keep their order. Directories expand recursively in filename order. Supported formats include MP3, FLAC, WAV, AIFF, Ogg Vorbis, and AAC in M4A. Playback advances through the queue and stops after its last track. Space starts it again. Seeking and duration information depend on the decoder and file.
 
 | Control | Action |
 | --- | --- |

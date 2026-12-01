@@ -6,6 +6,6 @@ description = "bringing back retro music player displays to my terminal window."
 
 [dependencies]
 crossterm = "0.29.0"
-rodio = { version = "0.20.1", default-features = false, features = ["symphonia-all", "vorbis"] }
+rodio = { version = "0.21.1", features = ["symphonia-aiff"] }
 rustfft = "6.4"
 unicode-width = "0.2"

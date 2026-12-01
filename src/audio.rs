@@ -3,11 +3,10 @@ use crate::{
     library::Track,
     spectrum::{Block, N},
 };
-use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source, source::SeekError};
+use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source, source::SeekError};
 use rustfft::num_complex::Complex32;
 use std::{
     fs::File,
-    io::BufReader,
     sync::mpsc::{self, Receiver, SyncSender},
     time::Duration,
 };
@@ -52,8 +51,8 @@ impl Iterator for Tap {
     }
 }
 impl Source for Tap {
-    fn current_frame_len(&self) -> Option<usize> {
-        self.source.current_frame_len()
+    fn current_span_len(&self) -> Option<usize> {
+        self.source.current_span_len()
     }
     fn channels(&self) -> u16 {
         self.source.channels()
@@ -76,29 +75,26 @@ pub struct Audio {
     pub sink: Sink,
     pub rx: Receiver<Block>,
     pub duration: Option<Duration>,
-    handle: OutputStreamHandle,
-    _stream: OutputStream,
+    stream: OutputStream,
 }
 impl Audio {
     pub fn open() -> Result<Self, Error> {
-        let (stream, handle) = OutputStream::try_default()
+        let mut stream = OutputStreamBuilder::open_default_stream()
             .map_err(|e| format!("Could not open the default audio output: {e}"))?;
+        stream.log_on_drop(false);
         Ok(Self {
-            sink: Sink::try_new(&handle)?,
+            sink: Sink::connect_new(stream.mixer()),
             rx: mpsc::sync_channel(1).1,
             duration: None,
-            handle,
-            _stream: stream,
+            stream,
         })
     }
     pub fn load(&mut self, t: &Track, volume: u8) -> Result<(), Error> {
         let source: Input = match t {
             Track::Demo(i) => Box::new(Demo::new(*i)),
-            Track::File(p) => {
-                Box::new(Decoder::new(BufReader::new(File::open(p)?))?.convert_samples::<f32>())
-            }
+            Track::File(p) => Box::new(Decoder::try_from(File::open(p)?)?),
         };
-        let sink = Sink::try_new(&self.handle)?;
+        let sink = Sink::connect_new(self.stream.mixer());
         let (tx, rx) = mpsc::sync_channel(4);
         self.duration = source.total_duration();
         self.sink.stop();

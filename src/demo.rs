@@ -45,7 +45,7 @@ impl Iterator for Demo {
     }
 }
 impl Source for Demo {
-    fn current_frame_len(&self) -> Option<usize> {
+    fn current_span_len(&self) -> Option<usize> {
         None
     }
     fn channels(&self) -> u16 {
