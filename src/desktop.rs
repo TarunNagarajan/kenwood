@@ -198,6 +198,7 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
         .map_err(|e| format!("Could not start the graphical receiver. Check that Microsoft Edge WebView2 is installed, or use --terminal. {e}"))?;
     window.set_visible(true);
     let proxy = events.create_proxy();
+    audio.sink.pause();
     let mut ready = false;
     let mut picker_open = false;
     let mut next = Instant::now();
@@ -217,6 +218,9 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                     let command = message["command"].as_str().unwrap_or_default();
                     match command {
                         "ready" => {
+                            if !ready && !app.paused {
+                                audio.sink.play();
+                            }
                             ready = true;
                             queue(&view, &app)?;
                             frame(&view, &app)?;
@@ -225,8 +229,8 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                             picker_open = true;
                             let folder = command == "folder";
                             let proxy = proxy.clone();
+                            let dialog = rfd::FileDialog::new().set_parent(&window);
                             thread::spawn(move || {
-                                let dialog = rfd::FileDialog::new();
                                 let paths = if folder {
                                     dialog
                                         .set_title("Open an album folder")
@@ -267,9 +271,16 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                         "document.body?.classList.toggle('dragging', {active});"
                     ))?;
                 }
-                Event::UserEvent(Message::Files(paths) | Message::PickerDone(paths)) => {
+                Event::UserEvent(message @ (Message::Files(_) | Message::PickerDone(_))) => {
+                    let paths = match message {
+                        Message::Files(paths) => paths,
+                        Message::PickerDone(paths) => {
+                            picker_open = false;
+                            paths
+                        }
+                        _ => unreachable!(),
+                    };
                     view.evaluate_script("document.body?.classList.remove('dragging');")?;
-                    picker_open = false;
                     if !paths.is_empty() {
                         match replace(
                             &mut app,
@@ -284,8 +295,8 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                 Event::MainEventsCleared => {
                     let now = Instant::now();
                     if now >= next {
-                        app.tick(&mut audio, now - last)?;
                         if ready {
+                            app.tick(&mut audio, now - last)?;
                             frame(&view, &app)?;
                         }
                         last = now;

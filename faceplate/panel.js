@@ -30,13 +30,14 @@ function selectMode(next) {
 }
 function toggleQueue() {
   queue.hidden = !queue.hidden;
-  $('queue-button').setAttribute('aria-expanded', !queue.hidden);
+  document.querySelectorAll('[data-command=queue]').forEach((button) => button.setAttribute('aria-expanded', !queue.hidden));
 }
 function cycleLayer(color) {
   const value = color === 'red' ? red = (red + 1) % layerNames.length : ice = (ice + 1) % layerNames.length;
-  const button = $(`${color}-button`);
-  button.title = `${color === 'red' ? 'Red' : 'Ice'} layer: ${layerNames[value]}`;
-  button.setAttribute('aria-label', button.title);
+  document.querySelectorAll(`[data-command=${color}]`).forEach((button) => {
+    button.title = `${color === 'red' ? 'Red' : 'Ice'} layer: ${layerNames[value]}`;
+    button.setAttribute('aria-label', button.title);
+  });
   setText('color-status', red === 6 ? ice === 6 ? 'OFF' : 'ICE' : ice === 6 ? 'RED' : 'DUAL');
 }
 function command(name) {
@@ -44,6 +45,7 @@ function command(name) {
     case 'mode': selectMode((mode + 1) % presets.length); break;
     case 'red': case 'ice': cycleLayer(name); break;
     case 'queue': toggleQueue(); break;
+    case 'door': deck?.toggleDoor(); break;
     case 'angle': setText('angle', deck?.toggleView() ? 'Studio view' : 'Front view'); break;
     default: post(name);
   }
@@ -77,6 +79,9 @@ window.receiverFrame = (state) => {
   const label = state.active ? 'Pause' : 'Play';
   if (play.getAttribute('aria-label') !== label) play.setAttribute('aria-label', label);
   setText('play', state.active ? 'Ⅱ' : '▶');
+  document.querySelectorAll('.hit-layer [data-command=pause]').forEach((button) => {
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
+  });
   position.disabled = !state.duration || state.ended;
   if (state.duration && !grabbing) {
     position.max = state.duration;
@@ -101,7 +106,7 @@ document.addEventListener('keydown', (event) => {
   const action = {
     ' ': 'pause', ArrowLeft: 'previous', ArrowRight: 'next',
     ArrowUp: 'louder', ArrowDown: 'quieter', '[': 'back', ']': 'forward',
-    v: 'mode', r: 'red', w: 'ice', l: 'queue'
+    v: 'mode', o: 'door', r: 'red', w: 'ice', l: 'queue'
   }[key.length === 1 ? key.toLowerCase() : key];
   if (action) {
     event.preventDefault();

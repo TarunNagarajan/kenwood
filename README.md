@@ -1,31 +1,39 @@
-# Kenwood
+# Kenwood Crosslight Receiver
 
-A keyboard-driven terminal music player inspired by the Kenwood DPX-990MD. The receiver plays local music and draws its spectrum from decoded PCM. The bundled three-track instrumental demo runs through the same playback and analysis path.
+A Windows music player modeled after the Kenwood DPX-990MD. The Three.js faceplate has a brushed chassis, tinted display, physical controls, and a hinged media door. The dual-color spectrum responds to the audio being played.
 
-![Kenwood playing its built-in demo in a Windows pseudoconsole](docs/faceplate.png)
+![Three.js render of the DPX-990MD faceplate](docs/crosslight.png)
 
-## Start
+## Run
 
-Use a recent Rust toolchain and a Windows Terminal tab with a working default audio device. From the project directory:
+On Windows, open the executable or run `cargo run --release --locked`. The desktop view uses Microsoft Edge WebView2. It includes its renderer and the three synthesized demo tracks, so it can run offline. Drop files or an album folder on the receiver, click **SRC** to open audio files, or press **O** to tilt the faceplate and use the exposed load controls. Drag the chassis to inspect it, or select **Front view** for a straight-on view.
+
+You can also pass files or directories directly.
 
 ```powershell
-cargo run --release
-cargo run --release -- "D:\Music\Album" "D:\Music\single.flac"
+cargo run --release --locked -- "D:\Music\Album" "D:\Music\single.flac"
+cargo run --release --locked -- --terminal "D:\Music\Album"
 ```
 
-No arguments plays the synthesized demo. File arguments keep their order. Directories expand recursively in filename order. Supported formats include MP3, FLAC, WAV, AIFF, Ogg Vorbis, and AAC in M4A. Playback advances through the queue and stops after its last track. Space starts it again. Seeking and duration information depend on the decoder and file.
+File arguments keep their order. Directories expand recursively in filename order. The player supports MP3, FLAC, WAV, AIFF, Ogg Vorbis, and AAC in M4A. Playback advances through the queue and stops after its last track. Space starts it again. Seeking and duration information depend on the decoder and file.
 
-| Control | Action |
+| Key | Action |
 | --- | --- |
 | Space | Pause, resume, or replay |
 | Left / Right | Previous / next track |
-| Up / Down | Volume in five-percent steps |
+| Up / Down | Volume |
 | [ / ] | Seek back / forward five seconds |
-| V | Switch spectrum, mirrored spectrum, or synthetic display |
-| Q / Esc / Ctrl+C | Exit |
+| V | Cycle display presets |
+| 1–6 | Select a display preset or scan |
+| R / W | Cycle the red / ice layer independently |
+| O | Tilt the media door |
+| Ctrl+O | Open files |
+| L | Show the queue |
+
+The terminal view supports Space, arrows, `[`, `]`, and V. Q, Esc, or Ctrl+C exits it.
 
 ## Inside the receiver
 
-`library.rs` builds the queue. `player.rs` owns transport state and translates actions into playback operations. `audio.rs` streams the source to Rodio and taps PCM into a bounded queue. If the UI falls behind, the tap discards a spectrum snapshot so the audio callback can continue. `demo.rs` synthesizes the demo as it plays.
+Rust owns the file library, playback, seek, and spectrum analysis. A bounded PCM queue feeds a 4096-point Hann-windowed FFT with 75% overlap. The analyzer retains stereo energy and maps it into 32 logarithmic bands with time based attack, decay, and peak hold. The desktop display maps the bands into two independent layers on a perspective grid.
 
-`spectrum.rs` applies a Hann window, runs a 4096-point FFT with 75% overlap, combines left and right channel energy, and maps the result into 32 logarithmic bands. Attack, release, and peak hold use elapsed time. `display.rs` renders true-color half blocks, draws changed rows, and repaints on resize. `main.rs` owns terminal setup, keyboard input, frame timing, and terminal restoration.
+The [reference and renderer notes](docs/crosslight.md) identify the operating clips, what was observed, and how the embedded Three.js bundle is built.

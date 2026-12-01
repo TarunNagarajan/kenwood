@@ -31,11 +31,11 @@ const fragment = `
     float box = (1. - smoothstep(.34, .40, d.x)) * (1. - smoothstep(.20 - aa, .20 + aa, d.y));
     float nearGlow = exp(-dot(d * vec2(2.8, 4.0), d * vec2(2.8, 4.0)));
     vec2 level = texture2D(cells, (index + .5) / vec2(24., 15.)).rg;
-    vec3 cold = vec3(.13, .48, 1.);
-    vec3 hot = vec3(1., .24, .085);
+    vec3 cold = vec3(.06, .36, 1.);
+    vec3 hot = vec3(1., .105, .057);
     vec3 light = level.r * cold + level.g * hot;
-    vec3 core = vec3(.55, .88, 1.) * level.r + vec3(1., .58, .28) * level.g;
-    vec3 unlit = vec3(.16, .08, .21) * (1. - max(level.r, level.g));
+    vec3 core = vec3(.37, .81, 1.) * level.r + vec3(1., .43, .22) * level.g;
+    vec3 unlit = vec3(.22, .085, .27) * (1. - max(level.r, level.g));
     float brightness = max(level.r, level.g);
     vec3 farGlow = vec3(0.);
     for (int row = -1; row <= 1; row++) {
@@ -48,7 +48,7 @@ const fragment = `
     }
     vec3 color = inside * (box * (unlit + core * 1.2) + nearGlow * light * .67
                             + farGlow * 1.36);
-    gl_FragColor = vec4(color, clamp(inside * (box * (.42 + brightness * .55) +
+    gl_FragColor = vec4(color, clamp(inside * (box * (.33 + brightness * .65) +
                                        brightness * nearGlow * .5 + length(farGlow)), 0., 1.));
   }
 `;
