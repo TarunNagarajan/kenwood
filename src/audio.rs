@@ -40,11 +40,12 @@ impl Iterator for Tap {
             self.block[self.n] = Complex32::new(self.left, self.right);
             self.n += 1;
             if self.n == N {
-                self.n = 0;
                 let _ = self.tx.try_send(Block {
                     pcm: self.block,
                     rate: self.source.sample_rate(),
                 });
+                self.block.copy_within(N / 4.., 0);
+                self.n = N - N / 4;
             }
         }
         Some(v)

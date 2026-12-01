@@ -12,6 +12,7 @@ pub struct Spectrum {
     scratch: Vec<Complex32>,
     window: Vec<f32>,
     target: [f32; BANDS],
+    pub upper_hz: u32,
     pub level: [f32; BANDS],
     pub peak: [f32; BANDS],
     hold: [f32; BANDS],
@@ -26,6 +27,7 @@ impl Spectrum {
                 .map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / N as f32).cos())
                 .collect(),
             target: [0.; BANDS],
+            upper_hz: 16000,
             level: [0.; BANDS],
             peak: [0.; BANDS],
             hold: [0.; BANDS],
@@ -39,6 +41,7 @@ impl Spectrum {
             .process_with_scratch(&mut block.pcm, &mut self.scratch);
         let hz = block.rate as f32 / N as f32;
         let top = 16000_f32.min(block.rate as f32 * 0.5);
+        self.upper_hz = top as u32;
         let edge = |i| (40. * (top / 40.).powf(i as f32 / BANDS as f32) / hz).round() as usize;
         for (i, v) in self.target.iter_mut().enumerate() {
             let lo = edge(i).clamp(1, N / 2 - 1);
