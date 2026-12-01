@@ -1,12 +1,12 @@
 # Kenwood Crosslight Receiver
 
-A Windows music player modeled after the Kenwood DPX-990MD. The Three.js faceplate has a brushed chassis, tinted display, physical controls, and a hinged media door. The dual-color spectrum responds to the audio being played.
+A Windows music player modeled after the Kenwood DPX-990MD. The Three.js receiver has stamped metal panels, molded controls, a hinged media door, and a curved smoked lens. The phosphor display and peak traces move with the music. Photographed studio lighting and surface maps give the bench scene its reflections and shadows.
 
 ![Three.js render of the DPX-990MD faceplate](docs/crosslight.png)
 
 ## Run
 
-On Windows, open the executable or run `cargo run --release --locked`. The desktop view uses Microsoft Edge WebView2. It includes its renderer and the three synthesized demo tracks, so it can run offline. Drop files or an album folder on the receiver, click **SRC** to open audio files, or press **O** to tilt the faceplate and use the exposed load controls. Drag the chassis to inspect it, or select **Front view** for a straight-on view.
+On Windows, open the executable or run `cargo run --release --locked`. The desktop view uses Microsoft Edge WebView2. It includes its renderer and the three synthesized demo tracks, so it can run offline. Drop files or an album folder on the receiver, click **SRC** to open audio files, or press **O** to tilt the faceplate and use the exposed load controls. Drag the chassis to inspect it, scroll to zoom, or select **Front view** for a straight-on view.
 
 You can also pass files or directories directly.
 
@@ -27,6 +27,8 @@ File arguments keep their order. Directories expand recursively in filename orde
 | 1–6 | Select a display preset or scan |
 | R / W | Cycle the red / ice layer independently |
 | O | Tilt the media door |
+| N | Switch between bench and night lighting |
+| F11 | Toggle fullscreen |
 | Ctrl+O | Open files |
 | L | Show the queue |
 

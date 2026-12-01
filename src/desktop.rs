@@ -17,7 +17,7 @@ use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     platform::run_return::EventLoopExtRunReturn,
-    window::WindowBuilder,
+    window::{Fullscreen, WindowBuilder},
 };
 use wry::{
     DragDropEvent, NewWindowResponse, WebView, WebViewBuilder, WebViewBuilderExtWindows,
@@ -59,6 +59,10 @@ fn asset(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, 
         "/imaging.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/imaging.js"),
+        ),
+        "/surface.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../faceplate/surface.js"),
         ),
         "/optics.js" => (
             "text/javascript; charset=utf-8",
@@ -245,6 +249,13 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                 Event::UserEvent(Message::Command(message)) => {
                     let command = message["command"].as_str().unwrap_or_default();
                     match command {
+                        "fullscreen" => {
+                            let fullscreen = window
+                                .fullscreen()
+                                .is_none()
+                                .then_some(Fullscreen::Borderless(None));
+                            window.set_fullscreen(fullscreen);
+                        }
                         "ready" => {
                             if !ready && !app.paused {
                                 audio.sink.play();

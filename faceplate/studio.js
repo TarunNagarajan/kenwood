@@ -1,8 +1,8 @@
 import {
-  CanvasTexture, Color, DirectionalLight, EquirectangularReflectionMapping,
+  CanvasTexture, CatmullRomCurve3, Color, DirectionalLight, EquirectangularReflectionMapping,
   Fog, HDRLoader, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   PCFShadowMap, PlaneGeometry, PMREMGenerator, RepeatWrapping, RoomEnvironment,
-  SRGBColorSpace, TextureLoader, Vector2
+  SRGBColorSpace, TextureLoader, TubeGeometry, Vector2, Vector3
 } from './vendor/renderer.js';
 
 const assets = new URL('./assets/', import.meta.url);
@@ -73,14 +73,23 @@ export function makeStudio(renderer, scene) {
   scene.add(shadow);
 
   const wallMaterial = new MeshStandardMaterial({ color: '#a5a6a9', roughness: .97, envMapIntensity: .42 });
-  const wall = new Mesh(new PlaneGeometry(1270, 530), wallMaterial);
-  wall.position.set(0, 262, -333);
+  const wall = new Mesh(new PlaneGeometry(1960, 530), wallMaterial);
+  wall.position.set(0, 262, -202);
   scene.add(wall);
+  const cordCurve=new CatmullRomCurve3([
+    [56,18,-143],[76,13,-160],[99,5,-161],[137,1.05,-156],
+    [168,1.02,-139],[221,1.02,-125],[275,1.02,-134],[350,1.02,-151]
+  ].map(p=>new Vector3(...p)));
+  const cord=new Mesh(new TubeGeometry(cordCurve,72,1.18,8,false),
+    new MeshStandardMaterial({color:'#18181c',roughness:.59}));
+  cord.castShadow=true; cord.receiveShadow=true;
+  scene.add(cord);
 
   const loader = new TextureLoader();
   const maps = [];
   let active = true;
   let lightMap;
+  let night = false;
   function loadTexture(file, material, channel, color, repeats) {
     loader.load(new URL(file, assets).href, (map) => {
       if (!active) { map.dispose(); return; }
@@ -95,7 +104,7 @@ export function makeStudio(renderer, scene) {
   }
   loadTexture('bench-color.jpg', wood, 'map', true, [1.5, 2.4]);
   loadTexture('bench-normal.jpg', wood, 'normalMap', false, [1.5, 2.4]);
-  loadTexture('wall-color.jpg', wallMaterial, 'map', true, [.69, .73]);
+  loadTexture('wall-color.jpg', wallMaterial, 'map', true, [1.04, .73]);
 
   new HDRLoader().load(new URL('photo-studio.hdr', assets).href, (photo) => {
     if (!active) { photo.dispose(); return; }
@@ -103,12 +112,23 @@ export function makeStudio(renderer, scene) {
     lightMap = converters.fromEquirectangular(photo);
     photo.dispose();
     scene.environment = lightMap.texture;
-    scene.environmentIntensity = .74;
+    scene.environmentIntensity = night ? .19 : .74;
   }, undefined, () => {});
 
   renderer.shadowMap.needsUpdate = true;
   return {
     refreshShadows() { renderer.shadowMap.needsUpdate = true; },
+    setNight(enabled) {
+      night = enabled;
+      key.intensity = night ? .61 : 2.85;
+      key.color.setHex(night ? 0xb5c9ed : 0xfff5ec);
+      reflector.intensity = night ? .32 : .65;
+      bounce.intensity = night ? .14 : .44;
+      scene.environmentIntensity = night ? .19 : .74;
+      scene.background.set(night ? '#14151b' : '#393633');
+      scene.fog.color.copy(scene.background);
+      renderer.shadowMap.needsUpdate = true;
+    },
     dispose() {
       active = false;
       converters.dispose();
@@ -116,7 +136,7 @@ export function makeStudio(renderer, scene) {
       fallback.dispose();
       shadowTexture.dispose();
       for (const map of maps) map.dispose();
-      for (const mesh of [shadow, table, wall]) {
+      for (const mesh of [shadow, table, wall, cord]) {
         mesh.material.dispose();
         mesh.geometry.dispose();
         scene.remove(mesh);

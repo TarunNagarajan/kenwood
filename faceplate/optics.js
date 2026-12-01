@@ -1,7 +1,8 @@
 import {
-  BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial,
+  CanvasTexture, Mesh, MeshBasicMaterial,
   PlaneGeometry, ShaderMaterial, SRGBColorSpace
 } from './vendor/renderer.js';
+import { formedSurface } from './surface.js';
 
 function pixelCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -10,36 +11,12 @@ function pixelCanvas(w, h) {
 }
 
 export function coatedCover(contour) {
-  const ys = contour.map((point) => point.y);
-  const y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const countX = 64, countY = 48;
-  const xyz = [], uv = [], tris = [];
-  for (let row = 0; row <= countY; row++) {
-    const y = y0 + .012 + (y1-y0-.024) * row / countY;
-    const crossings = [];
-    for (let n = 0; n < contour.length; n++) {
-      const a = contour[n], b = contour[(n + 1) % contour.length];
-      if ((a.y > y) === (b.y > y)) continue;
-      crossings.push(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
-    }
-    const left = Math.min(...crossings), right = Math.max(...crossings);
-    for (let col = 0; col <= countX; col++) {
-      const x = left + (right - left) * col / countX;
-      const edge = Math.pow((x+1.6)/88, 4) + Math.pow((y-58)/43, 6);
-      xyz.push(x, y, 6.98 - .52 * Math.min(1.5, edge));
-      uv.push((x+86)/172, (y-y0)/(y1-y0));
-      if (row === countY || col === countX) continue;
-      const i = row*(countX+1)+col;
-      tris.push(i, i+1, i+countX+1, i+1, i+countX+2, i+countX+1);
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setIndex(tris);
-  geometry.setAttribute('position', new Float32BufferAttribute(xyz, 3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  geometry.computeVertexNormals();
-
+  const geometry = formedSurface(contour, (x,y) => {
+    const edge = Math.pow((x+1.6)/88,4) + Math.pow((y-58)/43,6);
+    return 6.98 - .52 * Math.min(1.5,edge);
+  }, {columns:64, rows:48});
   const material = new ShaderMaterial({
+    uniforms: { roomLight: { value: 1 } },
     vertexShader: `
       varying vec3 positionWorld;
       varying vec3 normalWorld;
@@ -52,6 +29,7 @@ export function coatedCover(contour) {
       }
     `,
     fragmentShader: `
+      uniform float roomLight;
       varying vec3 positionWorld;
       varying vec3 normalWorld;
       varying vec2 coverUv;
@@ -82,7 +60,7 @@ export function coatedCover(contour) {
                        + vec3(.83,.72,.56)*bounce*.11) +
           vec3(.95,.90,.83)*wear;
         float alpha = clamp(.26 + grazing*.28,0.,.46);
-        gl_FragColor = vec4(radiance, alpha);
+        gl_FragColor = vec4(radiance*roomLight, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

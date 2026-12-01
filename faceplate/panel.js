@@ -46,6 +46,7 @@ function command(name) {
     case 'red': case 'ice': cycleLayer(name); break;
     case 'queue': toggleQueue(); break;
     case 'door': deck?.toggleDoor(); break;
+    case 'light': setText('lighting', deck?.toggleLighting() ? 'Bench lighting' : 'Night lighting'); break;
     case 'angle': setText('angle', deck?.toggleView() ? 'Studio view' : 'Front view'); break;
     default: post(name);
   }
@@ -103,10 +104,15 @@ document.addEventListener('keydown', (event) => {
   }
   if (target === position && key.startsWith('Arrow')) return;
   if (target instanceof HTMLButtonElement && key === ' ') return;
+  if (key === 'F11') {
+    event.preventDefault();
+    if (!event.repeat) post('fullscreen');
+    return;
+  }
   const action = {
     ' ': 'pause', ArrowLeft: 'previous', ArrowRight: 'next',
     ArrowUp: 'louder', ArrowDown: 'quieter', '[': 'back', ']': 'forward',
-    v: 'mode', o: 'door', r: 'red', w: 'ice', l: 'queue'
+    v: 'mode', o: 'door', n: 'light', r: 'red', w: 'ice', l: 'queue'
   }[key.length === 1 ? key.toLowerCase() : key];
   if (action) {
     event.preventDefault();
