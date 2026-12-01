@@ -1,11 +1,11 @@
 import {
-  ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CircleGeometry, Color,
-  CylinderGeometry, DirectionalLight, ExtrudeGeometry, Group, HemisphereLight,
-  Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
-  PerspectiveCamera, PlaneGeometry, PMREMGenerator, PointLight,
-  RepeatWrapping, RoomEnvironment, Scene, ShaderMaterial, Shape, SRGBColorSpace, Vector3, WebGLRenderer
+  ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CylinderGeometry,
+  ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
+  MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, RepeatWrapping,
+  Scene, Shape, SRGBColorSpace, Vector3, WebGLRenderer
 } from './vendor/renderer.js';
 import { createPhosphor } from './scope.js';
+import { makeStudio } from './studio.js';
 
 const curve = (points, radius) => {
   const shape = new Shape();
@@ -34,7 +34,7 @@ const colorMap = (canvas) => {
   map.anisotropy = 8;
   return map;
 };
-const center = new Vector3(0, 49, -36);
+const center = new Vector3(0, 49, -10);
 const cameraPoint = new Vector3();
 
 function brushedGrain() {
@@ -44,11 +44,11 @@ function brushedGrain() {
   let seed = 0x69d;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
   for (let y = 0; y < canvas.height; y++) {
-    let a = .8 + rnd() * .18;
+    let a = .955 + rnd() * .036;
     for (let x = 0; x < canvas.width; x++) {
       const i = 4 * (y * canvas.width + x);
-      a += (rnd() - .5) * .016;
-      const n = Math.max(0, Math.min(255, 255 * (a + rnd() * .03)));
+      a += (rnd() - .5) * .0018;
+      const n = Math.max(0, Math.min(255, 255 * (a + rnd() * .015)));
       data.data.set([n,n,n,255], i);
     }
   }
@@ -64,52 +64,52 @@ export function createDeck(stage, pixels) {
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.02;
   stage.prepend(renderer.domElement);
 
   const scene = new Scene();
-  scene.background = new Color('#110f13');
-  const pmrem = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, .07);
-  scene.environment = environment.texture;
-  room.dispose();
-  pmrem.dispose();
-  const camera = new PerspectiveCamera(35, 1, .5, 1800);
+  const studio = makeStudio(renderer, scene);
+  const camera = new PerspectiveCamera(27, 1, .5, 1800);
   const root = new Group();
   scene.add(root);
-  scene.add(new HemisphereLight(0xe2e7ff, 0x47404b, 0.58));
-  function light(color, strength, position) {
-    const key = new DirectionalLight(color, strength);
-    key.position.set(...position);
-    scene.add(key);
-  }
-  light(0xffebd5, 2.1, [-150, 180, 105]);
-  light(0xaed6ff, 2.0, [180, 125, -130]);
-  const warm = new PointLight(0xff243c, 9400, 340, 2);
-  warm.position.set(-119, 32, 55);
-  scene.add(warm);
 
   const material = (color, metalness, roughness, extra = {}) => new MeshStandardMaterial({ color, metalness, roughness, ...extra });
   const grain = brushedGrain();
-  const aluminum = material('#bbb7aa', .90, .26, { map: grain, envMapIntensity: 1.05 });
-  const zinc = material('#999b96', .87, .47, { map: grain });
-  const edge = material('#575e62', .84, .33);
-  const china = material('#09090c', .28, .26);
-  const keyPlastic = material('#17191a', .2, .29);
-  const blackout = material('#050508', 0, .86);
-  const graphite = material('#08090b', .25, .37);
-  const glassBase = new MeshPhysicalMaterial({
-    color: '#0b0619', metalness: .34, roughness: .22, clearcoat: .42,
-    clearcoatRoughness: .24, envMapIntensity: .24
+  // The edge trim is painted, cast material. Only the chassis is brushed metal.
+  const aluminum = new MeshPhysicalMaterial({
+    color: '#a9a6a0', metalness: .56, roughness: .29, clearcoat: .28,
+    clearcoatRoughness: .31, envMapIntensity: .97
   });
-  const blue = material('#0027a3', .23, .24, { emissive: '#0326d8', emissiveIntensity: .64 });
+  const zinc = material('#a4a5a1', .89, .47, { map: grain, roughnessMap: grain });
+  const edge = material('#909ba0', .85, .19);
+  const china = new MeshPhysicalMaterial({
+    color: '#0e1015', roughness: .34, metalness: .08, clearcoat: .51,
+    clearcoatRoughness: .21, envMapIntensity: .73
+  });
+  const keyPlastic = new MeshPhysicalMaterial({
+    color: '#15171a', roughness: .32, clearcoat: .38, clearcoatRoughness: .23
+  });
+  const blackout = material('#030306', 0, .84);
+  const graphite = material('#101218', .17, .37);
+  const glassBase = new MeshPhysicalMaterial({
+    color: '#020106', metalness: .05, roughness: .18, clearcoat: .56,
+    clearcoatRoughness: .19, envMapIntensity: .16, specularIntensity: .63
+  });
+  const slotLip = material('#22262a', .53, .23);
+  const gasket = material('#000002', .04, .75);
+  const ceramic = material('#a7a9a0', .32, .32);
+  const smokedChrome = material('#7a858d', .82, .15);
+  const blue = material('#001749', .20, .31, { emissive: '#1262da', emissiveIntensity: .43 });
   const red = material('#b92427', .15, .38, { emissive: '#ff3648', emissiveIntensity: 1.15 });
   const green = material('#52a944', .02, .38, { emissive: '#6eff51', emissiveIntensity: 1.9 });
 
   function place(geometry, mat, x, y, z, parent = root) {
     const mesh = new Mesh(geometry, mat);
     mesh.position.set(x, y, z);
+    if (!mat.transparent) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    }
     parent.add(mesh);
     return mesh;
   }
@@ -212,24 +212,29 @@ export function createDeck(stage, pixels) {
   relief(upper, china,0,0,-.2,3.3,1.1,4);
   relief([[-86,23],[-88,43],[-87,84],[-85,96],[-80,97],[-82,84],[-82,64],[-79,38],[-78,24]],aluminum,0,0,1,3.1,.65,3.2);
   relief([[80,22],[85,38],[86,62],[84,86],[84,93],[79,97],[86,97],[88,90],[88,23]],aluminum,0,0,1.1,3.2,.75,2.3);
-  const lens = [[-73,27],[-77,39],[-78,66],[-68,89],[-62,91],[68,91],[71,86],[69,69],[65,45],[58,27]];
-  relief(lens, blackout,0,0,2.9,1.3,1.3,5);
-  relief(lens,glassBase,0,0,4.4,.8,.8,5);
+  const lens = [
+    [-65,24.5],[-74,31],[-77,48],[-77.5,73],[-80,87],[-82,93],
+    [82,93],[80,83],[73,72],[70,57],[67,42],[60,29],[55,24.5]
+  ];
+  relief(lens, gasket,0,0,2.6,1.4,.66,5);
+  relief(lens,glassBase,0,0,4.41,.77,.65,4.5);
   const upperEnd=root.children.length;
   relief([[-82,1],[-86,5],[-88,19],[-83,22],[83,22],[88,18],[88,4],[84,1]],aluminum,0,0,-.5,3.25,.75,4);
   relief([[-77,2],[-84,10],[-84,21],[82,21],[79,13],[73,2]],graphite,0,0,2.70,1.5,.8,3);
-  pad(82,7.1,blackout,-22,16.45,4.0,.65,.6,2);
-  pad(75,1.0,edge,-22,14.05,4.80,.12,.14,.4);
+  pad(86,8.6,slotLip,-22,16.45,4.12,.29,.47,2.1);
+  pad(81.5,6.5,blackout,-22,16.45,4.53,.28,.25,1.3);
+  pad(79.4,.88,gasket,-22,18.78,4.91,.115,.10,.35);
+  pad(75,.72,slotLip,-22,13.91,4.90,.13,.13,.4);
   pad(1.1,4.6,green,-60.8,16.5,4.8,.38,.18,.3);
   pad(.7,4.0,green,16.8,16.5,4.8,.36,.15,.3);
   const decalStart=root.children.length;
-  text('KENWOOD', 30, 5.2, -1, 94.2, 4.63, { weight: 650 });
-  text('DIGITAL SIGNAL PROCESSOR', 27, 2.2, 48.5, 94.7, 4.62, { weight: 550 });
-  text('DSP', 12.6, 3.35, 72.8, 94.6, 4.63, { italic: true, weight: 900 });
-  text('DPX-990MD', 29, 4.5, 44.8, 26.25, 6.06, { italic: true, font: 'Georgia' });
+  text('KENWOOD', 30, 5.0, -1, 91.1, 5.94, { weight: 650 });
+  text('DIGITAL SIGNAL PROCESSOR', 27, 2.2, 48.5, 91.8, 5.92, { weight: 550 });
+  text('DSP', 12.6, 3.35, 72.8, 91.75, 5.93, { italic: true, weight: 900 });
+  text('DPX-990MD', 28, 4.2, 44.8, 26.8, 6.00, { italic: true, font: 'Georgia' });
   text('MiniDisc', 9.2,3.1, -68.6, 54,6.04,{ weight: 800, font: 'Georgia' });
-  text('PWR  OFF', 12,2.25, 65.5,83.7,5,{ color:'#b1ae9c' });
-  text('CLK  ADJ', 11,2.15, 64.5,75.5,5,{ color:'#b1ae9c' });
+  text('PWR  OFF', 12,2.25, 65.5,83.7,6.03,{ color:'#b1ae9c' });
+  text('CLK  ADJ', 11,2.15, 64.5,75.5,6.03,{ color:'#b1ae9c' });
   text('AUDIO',8,2,-68.5,36,6.08,{ color:'#b7ae91' });
   text('NAME  SET',9.4,2,-69.8,85.15,6.05,{ color:'#b1ae9c' });
 
@@ -238,12 +243,12 @@ export function createDeck(stage, pixels) {
   const doorMeshes=[...root.children.slice(upperStart,upperEnd), ...root.children.slice(decalStart,decalEnd)];
   const hits = [];
   const layer = stage.querySelector('.hit-layer');
-  function key({ x,y,w,h,label,command,mode,ink,mat=keyPlastic,points=rect(w,h),z=4.3,d=1.5, angle=0 }) {
+  function key({ x,y,w,h,label,command,mode,ink,mat=keyPlastic,points=rect(w,h),z=5.61,d=.77, angle=0 }) {
     const group = new Group(); group.position.set(x,y,z); group.rotation.z=angle;
     root.add(group);
-    relief(points,blackout,0,-.15,-.18,.42,.85,2.6,group);
-    relief(points,mat,0,0,.32,d,.6,1.48,group);
-    text(label,w*.80,Math.min(2.64,h*.55),0,0,d+1.02,{ color: ink ?? '#c9cf9e', weight: 850, parent: group });
+    relief(points,gasket,0,-.15,-.18,.28,.88,2.6,group);
+    relief(points,mat,0,0,.15,d,.43,1.48,group);
+    text(label,w*.80,Math.min(2.64,h*.55),0,0,d+.635,{ color: ink ?? '#c9cf9e', weight: 850, parent: group });
     const hit = document.createElement('button');
     if (command) hit.dataset.command=command;
     if (typeof mode === 'number') hit.dataset.mode=mode;
@@ -261,13 +266,13 @@ export function createDeck(stage, pixels) {
   const upperKeyStart=root.children.length;
   key({x:-79,y:87,w:9.4,h:4.5,label:'DSP', command:'ice',angle:-.09});
   key({x:-79.4,y:79,w:8.8,h:4.2,label:'SBF', command:'red',angle:-.08});
-  key({x:-78,y:58.3,w:10,h:19,points:[[-3.9,-9.3],[3.9,-8.8],[4.8,7.3],[1.3,9.7],[-4.9,7.7],[-5.8,1.4]],label:'▲   ▼',command:'door',mat:aluminum,ink:'#283130',z:5.1,d:1.65});
+  key({x:-78,y:58.3,w:10,h:19,points:[[-3.9,-9.3],[3.9,-8.8],[4.8,7.3],[1.3,9.7],[-4.9,7.7],[-5.8,1.4]],label:'▲   ▼',command:'door',mat:aluminum,ink:'#283130',z:5.48,d:.95});
   key({x:-77.5,y:30.4,w:4.8,h:5.4,label:'EQ',command:'mode',angle:.18});
   key({x:77,y:84,w:9.2,h:5,label:'SRC',command:'files',ink:'#79c7ec',angle:.08});
   key({x:75.5,y:75.4,w:8.6,h:4.5,label:'TI',command:'queue',angle:.11});
   const wedge = [[-6,-3.1],[5.6,-3.1],[5.5,2.3],[2.8,3.4],[-5.9,.5]];
-  key({x:75,y:65.3,w:12,h:6.5,label:'▲',command:'louder',mat:aluminum,points:wedge,ink:'#efffc6',z:4.9,d:1.75});
-  key({x:74.2,y:54.7,w:12,h:6.2,label:'▼',command:'quieter',mat:aluminum,points:wedge,ink:'#ecebb1',z:5.1,d:1.75,angle:-.18});
+  key({x:75,y:65.3,w:12,h:6.5,label:'▲',command:'louder',mat:ceramic,points:wedge,ink:'#efffc6',z:5.38,d:.82});
+  key({x:74.2,y:54.7,w:12,h:6.2,label:'▼',command:'quieter',mat:ceramic,points:wedge,ink:'#ecebb1',z:5.40,d:.90,angle:-.18});
   key({x:70.5,y:37,w:6.4,h:4.7,label:'FNC',command:'demo',angle:.14});
   key({x:69.6,y:28.5,w:6.3,h:4.8,label:'DISP',command:'mode',angle:.15});
   doorMeshes.push(...root.children.slice(upperKeyStart));
@@ -275,8 +280,8 @@ export function createDeck(stage, pixels) {
   const loadAlbum=key({x:43,y:59.4,w:9.5,h:4.1,label:'LOAD',command:'folder',z:2,d:.55});
   for (const {hit,group} of hits) if ([loadDisc,loadAlbum].includes(group)) hit.hidden=true;
   ['1 SCN','2 RDM','3 REP','4 D.SCN','5 M.RDM','6 SCAN'].forEach((label,i)=>key({x:-58+i*13.17,y:5.2,w:10.9,h:4.35,label,mode:i,z:4.9,d:.8,angle:-.045}));
-  relief([[-23,-10],[-17,1],[-9,8],[8,8],[16,2],[22,-10]],edge,53,11,4.03,1.2,.67,3);
-  relief([[-21,-9],[-16,1],[-7,7],[8,7],[15,1],[20,-9]],keyPlastic,53,11,5.12,.88,.65,2.6);
+  relief([[-23,-10],[-17,1],[-9,8],[8,8],[16,2],[22,-10]],smokedChrome,53,11,4.03,1.2,.67,3);
+  relief([[-21,-9],[-16,1],[-7,7],[8,7],[15,1],[20,-9]],keyPlastic,53,11,5.12,.54,.56,2.6);
   key({x:53,y:15.9,w:24,h:7.4,label:'AUD',command:'pause',mat:blue,
     points:[[-13,3.2],[13,3.2],[10,-.7],[4.7,-3.1],[-4.8,-3.1],[-10,-.8]],ink:'#7ac9ff',z:5.92,d:1.45});
   key({x:42.7,y:7.1,w:9,h:4.55,label:'|◀',command:'previous',angle:-.48,z:5.88});
@@ -287,22 +292,22 @@ export function createDeck(stage, pixels) {
   place(new CylinderGeometry(2.05, 2.05, .55, 28), blue, 31.9,4.7,6.4).rotation.x=Math.PI/2;
   pad(.9,1.85,red,-81.3,7,5.65,.25,.15,.2);
 
-  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 103, 36, true);
-  phosphor.position.set(-2.8,50.6,6.03);
+  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 96, 37.1, true);
+  phosphor.position.set(-1.5,50.3,6.03);
   phosphor.renderOrder=2;
   root.add(phosphor);
   const readout = paint(1400, 640), ctx=readout.getContext('2d');
   const displayTexture=colorMap(readout);
-  const print=place(new PlaneGeometry(111,50.75), new MeshBasicMaterial({
+  const print=place(new PlaneGeometry(100,50.8), new MeshBasicMaterial({
     map:displayTexture, transparent:true,depthWrite:false,toneMapped:false
-  }), -2.6,57.3,6.11);
+  }), -1.5,57.8,6.11);
   print.renderOrder=3;
   // The VFD has a violet optical filter and the clear cover catches a narrow softbox.
   const shade = paint(1200, 580);
   const shading = shade.getContext('2d');
-  const filter = shading.createRadialGradient(650,310,10,650,310,520);
-  filter.addColorStop(0,'rgba(150,35,213,.17)');
-  filter.addColorStop(.5,'rgba(82,22,156,.068)');
+  const filter = shading.createRadialGradient(620,306,33,620,306,520);
+  filter.addColorStop(0,'rgba(100,15,169,.28)');
+  filter.addColorStop(.5,'rgba(88,18,158,.145)');
   filter.addColorStop(1,'rgba(15,3,28,0)');
   shading.fillStyle=filter; shading.fillRect(0,0,1200,580);
   shading.save();
@@ -335,37 +340,7 @@ export function createDeck(stage, pixels) {
   door.add(...doorMeshes);
   let aperture=0, open=false;
 
-  const floor = place(new PlaneGeometry(2400,2400), new ShaderMaterial({
-    vertexShader: `
-      varying vec3 ground;
-      void main() {
-        ground = (modelMatrix * vec4(position, 1.)).xyz;
-        gl_Position = projectionMatrix * viewMatrix * vec4(ground, 1.);
-      }
-    `,
-    fragmentShader: `
-      varying vec3 ground;
-      void main() {
-        vec2 p = ground.xz;
-        vec3 backdrop = vec3(.067, .059, .075);
-        vec3 slate = vec3(.157, .146, .154);
-        float grain = fract(sin(dot(floor(p * 13.), vec2(12.9898,78.233))) * 43758.5453) - .5;
-        vec2 shadow = (p - vec2(-3.,-72.)) / vec2(89.,76.);
-        float occlusion = exp(-pow(abs(shadow.x), 4.) - pow(abs(shadow.y), 4.));
-        vec2 spill = (p - vec2(-120.,37.)) / vec2(57.,60.);
-        vec3 near = slate * (1. - .77 * occlusion) +
-          vec3(.115,.016,.027) * exp(-dot(spill,spill)) + grain*.031;
-        vec2 pool = (p - vec2(40., -12.)) / vec2(174.,120.);
-        near += vec3(.084,.087,.101) * exp(-dot(pool,pool)*1.4) * (1. - occlusion);
-        float fade = smoothstep(250.,740.,distance(ground, cameraPosition));
-        gl_FragColor = vec4(mix(near,backdrop,fade),1.);
-      }
-    `,
-    toneMapped:false
-  }),0,-1.2,-25,scene);
-  floor.rotation.x=-Math.PI/2;
-
-  let yaw=.235, tilt=.295, distance=277, drag=null, front=false, changed=true;
+  let yaw=.088, tilt=.108, distance=361, drag=null, front=false, changed=true;
   const vector = new Vector3();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const resize=new ResizeObserver(()=>{
@@ -458,7 +433,7 @@ export function createDeck(stage, pixels) {
   return {
     canvas:renderer.domElement,
     toggleView() {
-      front=!front; yaw=front?0:.235; tilt=front?.028:.295; changed=true;
+      front=!front; yaw=front?0:.088; tilt=front?.018:.108; changed=true;
       return front;
     },
     toggleDoor() {
@@ -478,6 +453,7 @@ export function createDeck(stage, pixels) {
       if(Math.abs(aperture-angle)>.001) {
         aperture=reduced.matches?angle:aperture+(angle-aperture)*.16;
         hinge.rotation.x=aperture;
+        studio.refreshShadows();
         changed=true;
       }
       frameCamera();
@@ -485,6 +461,6 @@ export function createDeck(stage, pixels) {
       phosphorData.needsUpdate=true;
       renderer.render(scene,camera);
     },
-    dispose() { document.body.classList.remove('physical'); resize.disconnect(); environment.dispose(); renderer.dispose(); }
+    dispose() { document.body.classList.remove('physical'); resize.disconnect(); studio.dispose(); renderer.dispose(); }
   };
 }

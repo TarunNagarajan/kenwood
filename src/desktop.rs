@@ -56,6 +56,26 @@ fn asset(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, 
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/scope.js"),
         ),
+        "/studio.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../faceplate/studio.js"),
+        ),
+        "/assets/photo-studio.hdr" => (
+            "application/octet-stream",
+            include_bytes!("../faceplate/assets/photo-studio.hdr"),
+        ),
+        "/assets/bench-color.jpg" => (
+            "image/jpeg",
+            include_bytes!("../faceplate/assets/bench-color.jpg"),
+        ),
+        "/assets/bench-normal.jpg" => (
+            "image/jpeg",
+            include_bytes!("../faceplate/assets/bench-normal.jpg"),
+        ),
+        "/assets/wall-color.jpg" => (
+            "image/jpeg",
+            include_bytes!("../faceplate/assets/wall-color.jpg"),
+        ),
         "/vendor/renderer.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/vendor/renderer.js"),
@@ -70,7 +90,7 @@ fn asset(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, 
     Response::builder()
         .header("Content-Type", mime)
         .header("X-Content-Type-Options", "nosniff")
-        .header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'")
+        .header("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'")
         .body(Cow::Borrowed(bytes))
         .unwrap()
 }
