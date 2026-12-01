@@ -128,17 +128,22 @@ impl AppState {
                 } else {
                     (self.position + step).min(self.duration.unwrap_or(Duration::MAX))
                 };
-                match a.sink.try_seek(pos) {
-                    Ok(()) => {
-                        self.position = pos;
-                        self.notice.clear();
-                    }
-                    Err(e) => self.notice = format!("Seek unavailable: {e}"),
-                }
+                self.seek(a, pos);
             }
             _ => {}
         }
         Ok(())
+    }
+    pub fn seek(&mut self, a: &mut Audio, position: Duration) {
+        match a.sink.try_seek(position) {
+            Ok(()) => {
+                self.position = position;
+                self.notice.clear();
+                self.spectrum = Spectrum::new();
+                for _ in a.rx.try_iter() {}
+            }
+            Err(error) => self.notice = format!("Seek unavailable: {error}"),
+        }
     }
     pub fn tick(&mut self, a: &mut Audio, dt: Duration) -> Result<(), Error> {
         if !self.ended {

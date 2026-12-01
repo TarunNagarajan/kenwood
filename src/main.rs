@@ -1,5 +1,7 @@
 mod audio;
 mod demo;
+#[cfg(windows)]
+mod desktop;
 mod display;
 mod library;
 mod player;
@@ -37,20 +39,32 @@ impl Drop for TerminalGuard {
     }
 }
 fn run() -> Result<(), Error> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut args: Vec<_> = env::args_os().skip(1).collect();
+    let terminal = args.first().is_some_and(|arg| arg == "--terminal");
+    if terminal {
+        args.remove(0);
+    }
     if args.iter().any(|v| v == "--help" || v == "-h") {
         println!(
-            "Kenwood | terminal audio receiver\n\nkenwood [FILE or DIRECTORY ...]\n\nNo arguments plays three original synthesized demo tracks. Folders are scanned recursively.\n\nSpace: play/pause or replay   Left/Right: previous/next   Up/Down: volume\n[ / ]: seek five seconds   V: spectrum / mirror / demo scan   Q or Esc: quit"
+            "Kenwood | Crosslight Receiver\n\nkenwood [--terminal] [FILE or DIRECTORY ...]\n\nNo arguments plays three original synthesized demo tracks. Folders are scanned recursively.\n\nSpace: play/pause or replay   Left/Right: previous/next   Up/Down: volume\n[ / ]: seek five seconds   V: spectrum / mirror / demo scan   Q or Esc: quit"
         );
         return Ok(());
     }
     let tracks = library::collect(args)?;
-    if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
-        return Err("Open Kenwood in an interactive terminal. Use --help for usage.".into());
-    }
     let mut app = AppState::new(tracks);
     let mut audio = Audio::open()?;
     app.select(&mut audio, 0, 1, false)?;
+    #[cfg(windows)]
+    if !terminal {
+        return desktop::run(app, audio);
+    }
+    run_terminal(app, audio)
+}
+
+fn run_terminal(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
+    if !io::stdout().is_terminal() || !io::stdin().is_terminal() {
+        return Err("Open Kenwood in an interactive terminal. Use --help for usage.".into());
+    }
     let _guard = TerminalGuard::enter()?;
     let mut output = io::BufWriter::new(io::stdout().lock());
     let mut display = Display::new();

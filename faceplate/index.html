@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Kenwood | Crosslight Receiver</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script type="module" src="/panel.js"></script>
+</head>
+<body>
+<main>
+  <div id="stage" class="stage" aria-label="Interactive three-dimensional Kenwood DPX-990MD">
+    <div class="hit-layer"></div>
+  </div>
+  <span id="track-announcement" class="sr-only" role="status"></span>
+  <div class="receiver" aria-label="Kenwood desktop receiver">
+    <div class="case-top"></div>
+    <div class="upper">
+      <header class="badge">
+        <h1>KENWOOD</h1>
+        <span>CROSSLIGHT RECEIVER</span>
+      </header>
+      <div class="bay">
+        <div class="left switches">
+          <button data-command="files" title="Open local audio files (Ctrl+O)">OPEN</button>
+          <button data-command="folder" title="Open an album folder">ALBUM</button>
+          <button class="source" data-command="demo" title="Play the built-in demo">DEMO</button>
+          <i class="pip" aria-hidden="true"></i>
+        </div>
+        <div class="glass" id="glass" aria-label="Playback display">
+          <div class="readout">
+            <span id="track">CD — 01</span>
+            <span class="p-time">P–TIME</span>
+            <span id="elapsed">0:00</span>
+          </div>
+          <div class="sides" aria-hidden="true">
+            <div class="legend"><b>DSP</b><i></i><b>PCM</b><small>DIGITAL</small></div>
+            <div class="legend right-legend"><b id="color-status">DUAL</b><i></i><b id="power-status">PLAY</b><small>LEVEL</small></div>
+          </div>
+          <div id="scope" class="scope" aria-hidden="true"></div>
+          <div class="axis" aria-hidden="true"><span>50</span><span>100</span><span>250</span><span>500</span><span>1k</span><span>2k</span><span>5k</span><span>16k</span></div>
+          <div class="reflection"></div>
+        </div>
+        <div class="right switches">
+          <button id="mode-button" data-command="mode" title="Cycle display patterns (V)">DISP</button>
+          <button id="red-button" data-command="red" title="Cycle the red display layer (R)">RED</button>
+          <button id="ice-button" data-command="ice" title="Cycle the ice display layer (W)">ICE</button>
+          <button id="queue-button" data-command="queue" title="Show the play queue (L)" aria-expanded="false">LIST</button>
+        </div>
+      </div>
+      <div class="model"><span>DUAL LAYER SPECTRUM</span><span>DPX / 990</span></div>
+    </div>
+    <div class="lower">
+      <div class="deck">
+        <div class="disc-slot"><i></i><span id="title">Loading receiver…</span></div>
+        <div class="presets" aria-label="Spectrum presets">
+          <button data-mode="0" title="Cross Wave (1)">WAVE</button>
+          <button data-mode="1" title="Red Curtain (2)">CURTAIN</button>
+          <button data-mode="2" title="Heart Attack (3)">HEART</button>
+          <button data-mode="3" title="Cyber Swing (4)">SWING</button>
+          <button data-mode="4" title="Plasma (5)">PLASMA</button>
+          <button data-mode="5" title="Rotate presets (6)">SCAN</button>
+        </div>
+      </div>
+      <div class="transport">
+        <div class="volume">
+          <button data-command="quieter" aria-label="Lower volume" title="Lower volume (↓)">−</button>
+          <span id="volume">45</span>
+          <button data-command="louder" aria-label="Raise volume" title="Raise volume (↑)">+</button>
+        </div>
+        <div class="playback">
+          <button data-command="previous" aria-label="Previous track" title="Previous track (←)">|◀</button>
+          <button id="play" data-command="pause" aria-label="Pause" title="Play or pause (Space)">Ⅱ</button>
+          <button data-command="next" aria-label="Next track" title="Next track (→)">▶|</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="strip">
+    <button data-command="back" aria-label="Seek back five seconds" title="Seek back five seconds ([)">−5s</button>
+    <input id="position" type="range" aria-label="Playback position" min="0" max="64" step="0.1" value="0">
+    <button data-command="forward" aria-label="Seek forward five seconds" title="Seek forward five seconds (])">+5s</button>
+    <span id="total">1:04</span>
+  </div>
+  <div class="read-bottom">
+    <span id="pattern">Cross Wave</span>
+    <span id="notice" role="status"></span>
+    <button id="angle" data-command="angle" title="Drag the case to inspect it">Front view</button>
+  </div>
+  <section id="queue" class="queue" aria-label="Play queue" hidden><h2>Play queue</h2><ol id="tracks"></ol></section>
+</main>
+</body>
+</html>
