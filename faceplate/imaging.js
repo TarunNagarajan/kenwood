@@ -1,0 +1,121 @@
+import {
+  Camera, HalfFloatType, LinearFilter, Mesh, PlaneGeometry, Scene, ShaderMaterial,
+  Vector2, WebGLRenderTarget
+} from './vendor/renderer.js';
+
+const screenVertex = `
+  varying vec2 uvScreen;
+  void main() {
+    uvScreen = uv;
+    gl_Position = vec4(position.xy, 0., 1.);
+  }
+`;
+const blurFragment = `
+  uniform sampler2D source;
+  uniform vec2 stride;
+  uniform float threshold;
+  varying vec2 uvScreen;
+
+  vec3 lightAt(float steps) {
+    vec3 value = texture2D(source, uvScreen + stride * steps).rgb;
+    if (threshold <= 0.) return value;
+    // A soft knee preserves the edge of each phosphor dot.
+    float maximum = max(value.r, max(value.g, value.b));
+    float excess = max(maximum - threshold, 0.);
+    return value * (excess * excess / (maximum * (excess + .24) + .0001));
+  }
+
+  void main() {
+    vec3 spread = lightAt(0.) * .204164;
+    spread += (lightAt(1.) + lightAt(-1.)) * .180174;
+    spread += (lightAt(2.) + lightAt(-2.)) * .123832;
+    spread += (lightAt(3.) + lightAt(-3.)) * .066282;
+    spread += (lightAt(4.) + lightAt(-4.)) * .027630;
+    gl_FragColor = vec4(spread, 1.);
+  }
+`;
+const gradeFragment = `
+  uniform sampler2D image;
+  uniform sampler2D halation;
+  uniform vec2 pixel;
+  varying vec2 uvScreen;
+  void main() {
+    vec2 fromCenter = uvScreen - .5;
+    float radius2 = dot(fromCenter, fromCenter);
+    vec2 separation = fromCenter * radius2 * pixel * .72;
+    vec3 sceneColor = texture2D(image, uvScreen).rgb;
+    sceneColor.r = texture2D(image, uvScreen + separation).r;
+    sceneColor.b = texture2D(image, uvScreen - separation).b;
+    vec3 glow = texture2D(halation, uvScreen).rgb;
+    sceneColor += glow * vec3(.38, .35, .49);
+    sceneColor *= 1. - radius2 * .48;
+    float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    sceneColor *= .989 + grain * .022;
+    gl_FragColor = vec4(sceneColor, 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+export function cameraImage(renderer) {
+  if (!renderer.extensions.has('EXT_color_buffer_float')) {
+    return {
+      resize() {},
+      draw(scene, camera) { renderer.render(scene, camera); },
+      dispose() {}
+    };
+  }
+  const lit = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter,
+    samples: Math.min(2, renderer.capabilities.maxSamples)
+  });
+  const blur = [0,1].map(() => new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false
+  }));
+  const raster = new Scene();
+  const quad = new PlaneGeometry(2, 2);
+  const filter = new ShaderMaterial({
+    vertexShader: screenVertex, fragmentShader: blurFragment,
+    uniforms: { source: { value: null }, stride: { value: new Vector2() }, threshold: { value: .72 } },
+    depthTest: false, depthWrite: false, toneMapped: false
+  });
+  const grade = new ShaderMaterial({
+    vertexShader: screenVertex, fragmentShader: gradeFragment,
+    uniforms: { image: { value: lit.texture }, halation: { value: blur[1].texture }, pixel: { value: new Vector2() } },
+    depthTest: false, depthWrite: false
+  });
+  const rectangle = new Mesh(quad, grade);
+  rectangle.frustumCulled = false;
+  raster.add(rectangle);
+  const ortho = new Camera();
+  return {
+    resize(w, h) {
+      lit.setSize(w, h);
+      for (const target of blur) target.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
+      grade.uniforms.pixel.value.set(1/w, 1/h);
+    },
+    draw(scene, camera) {
+      renderer.setRenderTarget(lit);
+      renderer.render(scene, camera);
+      rectangle.material = filter;
+      filter.uniforms.source.value = lit.texture;
+      filter.uniforms.threshold.value = .72;
+      filter.uniforms.stride.value.set(1.26 / blur[0].width, 0);
+      renderer.setRenderTarget(blur[0]);
+      renderer.render(raster, ortho);
+      filter.uniforms.source.value = blur[0].texture;
+      filter.uniforms.threshold.value = 0;
+      filter.uniforms.stride.value.set(0, 1.26 / blur[1].height);
+      renderer.setRenderTarget(blur[1]);
+      renderer.render(raster, ortho);
+      rectangle.material = grade;
+      renderer.setRenderTarget(null);
+      renderer.render(raster, ortho);
+    },
+    dispose() {
+      lit.dispose();
+      for (const target of blur) target.dispose();
+      filter.dispose(); grade.dispose(); quad.dispose();
+    }
+  };
+}

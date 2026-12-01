@@ -6,6 +6,8 @@ import {
 } from './vendor/renderer.js';
 import { createPhosphor } from './scope.js';
 import { makeStudio } from './studio.js';
+import { cameraImage } from './imaging.js';
+import { coatedCover, violetFilter, emissiveInk, matrixText } from './optics.js';
 
 const curve = (points, radius) => {
   const shape = new Shape();
@@ -69,6 +71,7 @@ export function createDeck(stage, pixels) {
 
   const scene = new Scene();
   const studio = makeStudio(renderer, scene);
+  const optics = cameraImage(renderer);
   const camera = new PerspectiveCamera(27, 1, .5, 1800);
   const root = new Group();
   scene.add(root);
@@ -95,10 +98,10 @@ export function createDeck(stage, pixels) {
     color: '#020106', metalness: .05, roughness: .18, clearcoat: .56,
     clearcoatRoughness: .19, envMapIntensity: .16, specularIntensity: .63
   });
-  const slotLip = material('#22262a', .53, .23);
+  const slotLip = material('#171a1d', .64, .24);
   const gasket = material('#000002', .04, .75);
   const ceramic = material('#a7a9a0', .32, .32);
-  const smokedChrome = material('#7a858d', .82, .15);
+  const smokedChrome = material('#707980', .77, .16);
   const blue = material('#001749', .20, .31, { emissive: '#1262da', emissiveIntensity: .43 });
   const red = material('#b92427', .15, .38, { emissive: '#ff3648', emissiveIntensity: 1.15 });
   const green = material('#52a944', .02, .38, { emissive: '#6eff51', emissiveIntensity: 1.9 });
@@ -292,45 +295,18 @@ export function createDeck(stage, pixels) {
   place(new CylinderGeometry(2.05, 2.05, .55, 28), blue, 31.9,4.7,6.4).rotation.x=Math.PI/2;
   pad(.9,1.85,red,-81.3,7,5.65,.25,.15,.2);
 
+  const lensFilm = violetFilter();
+  const lensCover = coatedCover(curve(lens, 4.5).getPoints(9));
+  root.add(lensFilm, lensCover);
   const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 96, 37.1, true);
   phosphor.position.set(-1.5,50.3,6.03);
   phosphor.renderOrder=2;
   root.add(phosphor);
   const readout = paint(1400, 640), ctx=readout.getContext('2d');
   const displayTexture=colorMap(readout);
-  const print=place(new PlaneGeometry(100,50.8), new MeshBasicMaterial({
-    map:displayTexture, transparent:true,depthWrite:false,toneMapped:false
-  }), -1.5,57.8,6.11);
+  const print=place(new PlaneGeometry(100,50.8), emissiveInk(displayTexture), -1.5,57.8,6.11);
   print.renderOrder=3;
-  // The VFD has a violet optical filter and the clear cover catches a narrow softbox.
-  const shade = paint(1200, 580);
-  const shading = shade.getContext('2d');
-  const filter = shading.createRadialGradient(620,306,33,620,306,520);
-  filter.addColorStop(0,'rgba(100,15,169,.28)');
-  filter.addColorStop(.5,'rgba(88,18,158,.145)');
-  filter.addColorStop(1,'rgba(15,3,28,0)');
-  shading.fillStyle=filter; shading.fillRect(0,0,1200,580);
-  shading.save();
-  shading.translate(462,102); shading.rotate(-.22); shading.scale(1.55,.20);
-  const glare=shading.createRadialGradient(0,0,0,0,0,318);
-  glare.addColorStop(0,'rgba(178,162,209,.125)');
-  glare.addColorStop(.34,'rgba(145,132,181,.06)');
-  glare.addColorStop(1,'rgba(84,48,119,0)');
-  shading.fillStyle=glare; shading.fillRect(-320,-320,640,640); shading.restore();
-  let dust = 137;
-  const random = () => { dust=(Math.imul(dust,1664525)+1013904223)>>>0; return dust/4294967296; };
-  shading.fillStyle='#c8b4ce';
-  for (let i=0;i<1400;i++) {
-    const x=random()*1200, y=random()*580;
-    shading.globalAlpha=random()*.082;
-    shading.fillRect(x,y,.8+random()*1.7,.8+random());
-  }
-  shading.globalAlpha=1;
-  const lensOverlay=place(new PlaneGeometry(125,59),new MeshBasicMaterial({
-    map:colorMap(shade), transparent:true, depthWrite:false,toneMapped:false
-  }),-3,57.6,6.18);
-  lensOverlay.renderOrder=4;
-  doorMeshes.push(phosphor,print,lensOverlay);
+  doorMeshes.push(lensFilm, phosphor, print, lensCover);
   const hinge=new Group();
   const door=new Group();
   hinge.position.set(0,23,3.35);
@@ -345,7 +321,10 @@ export function createDeck(stage, pixels) {
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const resize=new ResizeObserver(()=>{
     camera.aspect=stage.clientWidth/Math.max(1,stage.clientHeight);
-    camera.updateProjectionMatrix(); renderer.setSize(stage.clientWidth,stage.clientHeight,false); changed=true;
+    camera.updateProjectionMatrix();
+    renderer.setSize(stage.clientWidth,stage.clientHeight,false);
+    optics.resize(renderer.domElement.width, renderer.domElement.height);
+    changed=true;
   });
   resize.observe(stage);
   stage.addEventListener('pointerdown',(e)=>{
@@ -379,11 +358,11 @@ export function createDeck(stage, pixels) {
       ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=blur;
       ctx.fillText(str,x,y);ctx.shadowBlur=0;
     }
-    letters('CD – '+(state.track||'01'),54,110,86,'#a0e8ff');
-    if (vol) letters('VOL '+state.volume,1337,110,83,'#99e6ff','right',18);
-    else if (codes.at(-1)!=='off') letters(state.clock||'0:00',1337,110,88,'#9be2ff','right',19);
+    matrixText(ctx,'CD - '+(state.track||'01'),52,82,11.85,'#82edff');
+    if (vol) matrixText(ctx,'VOL '+state.volume,1344,80,11,'#a4eeff','right');
+    else if (codes.at(-1)!=='off') matrixText(ctx,state.clock||'0:00',1344,81,11.9,'#8bddff','right');
     ctx.strokeStyle='#71b7db';ctx.lineWidth=3;ctx.strokeRect(592,78,216,64);
-    letters(vol?'LEVEL':'P–TIME',700,111,47,'#80c9ef','center',8);
+    matrixText(ctx,vol?'LEVEL':'P-TIME',700,91,5.45,'#90deff','center');
     letters('SPEANA',60,211,24,'#ff6d41');
     letters('EQ',240,211,24,'#5598fa');
     letters('━  ━  ━  ━  ━',952,211,25,'#f45732');
@@ -459,8 +438,8 @@ export function createDeck(stage, pixels) {
       frameCamera();
       syncReadout();
       phosphorData.needsUpdate=true;
-      renderer.render(scene,camera);
+      optics.draw(scene,camera);
     },
-    dispose() { document.body.classList.remove('physical'); resize.disconnect(); studio.dispose(); renderer.dispose(); }
+    dispose() { document.body.classList.remove('physical'); resize.disconnect(); studio.dispose(); optics.dispose(); renderer.dispose(); }
   };
 }

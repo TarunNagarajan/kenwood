@@ -56,6 +56,14 @@ fn asset(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, 
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/scope.js"),
         ),
+        "/imaging.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../faceplate/imaging.js"),
+        ),
+        "/optics.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../faceplate/optics.js"),
+        ),
         "/studio.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/studio.js"),

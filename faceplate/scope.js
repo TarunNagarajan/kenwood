@@ -15,6 +15,7 @@ const mean = (values, first, last) => {
 
 const fragment = `
   uniform sampler2D cells;
+  uniform float emission;
   varying vec2 uvScreen;
   void main() {
     float vertical = (uvScreen.y - .075) / .85;
@@ -28,13 +29,14 @@ const fragment = `
                    step(0., vertical) * step(index.y, 14.);
     vec2 d = abs(fract(grid) - .5);
     float aa = max(fwidth(grid.y) * .62, .025);
-    float box = (1. - smoothstep(.34, .40, d.x)) * (1. - smoothstep(.20 - aa, .20 + aa, d.y));
+    float corner = length(max(d - vec2(.315,.143),vec2(0.)));
+    float box = 1. - smoothstep(.051 - aa*.30, .056 + aa*.56, corner);
     float nearGlow = exp(-dot(d * vec2(2.8, 4.0), d * vec2(2.8, 4.0)));
     vec2 level = texture2D(cells, (index + .5) / vec2(24., 15.)).rg;
-    vec3 cold = vec3(.06, .36, 1.);
-    vec3 hot = vec3(1., .105, .057);
+    vec3 cold = vec3(.055, .22, 1.);
+    vec3 hot = vec3(1., .065, .103);
     vec3 light = level.r * cold + level.g * hot;
-    vec3 core = vec3(.37, .81, 1.) * level.r + vec3(1., .43, .22) * level.g;
+    vec3 core = vec3(.23, .61, 1.) * level.r + vec3(1., .21, .16) * level.g;
     vec3 unlit = vec3(.22, .085, .27) * (1. - max(level.r, level.g));
     float brightness = max(level.r, level.g);
     vec3 farGlow = vec3(0.);
@@ -48,8 +50,10 @@ const fragment = `
     }
     vec3 color = inside * (box * (unlit + core * 1.2) + nearGlow * light * .67
                             + farGlow * 1.36);
-    gl_FragColor = vec4(color, clamp(inside * (box * (.33 + brightness * .65) +
-                                       brightness * nearGlow * .5 + length(farGlow)), 0., 1.));
+    gl_FragColor = vec4(color * emission, clamp(inside * (box * (.28 + brightness * .70) +
+                                       brightness * nearGlow * .56 + length(farGlow)), 0., 1.));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;
 
@@ -57,14 +61,14 @@ export function createPhosphor(pixels, width, height, sceneSpace = false) {
   const texture = new DataTexture(pixels, COLUMNS, ROWS, RGBAFormat, UnsignedByteType);
   texture.minFilter = texture.magFilter = NearestFilter;
   const mesh = new Mesh(new PlaneGeometry(width, height), new ShaderMaterial({
-    uniforms: { cells: { value: texture } },
+    uniforms: { cells: { value: texture }, emission: { value: sceneSpace ? 1.34 : .85 } },
     vertexShader: sceneSpace
       ? 'varying vec2 uvScreen; void main(){ uvScreen = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }'
       : 'varying vec2 uvScreen; void main(){ uvScreen = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     fragmentShader: fragment,
     transparent: true,
     depthWrite: false,
-    toneMapped: false
+    toneMapped: sceneSpace
   }));
   return { mesh, texture };
 }
@@ -173,7 +177,7 @@ export class Scope {
         }
         if (active && redPattern < 5) {
           switch (redPattern) {
-            case 0: red = v >= 1 - Math.pow(level, 1.58) * (.38 + .43 * u) ? .39 + .55 * level : Math.abs(v - (.83 - u * .42 + .15 * Math.sin(phase + u * 8))) < .041 && level > .18 ? .65 : 0; break;
+            case 0: red = level > .12 && v >= 1 - Math.pow(level, 1.58) * (.38 + .43 * u) ? .39 + .55 * level : Math.abs(v - (.83 - u * .42 + .15 * Math.sin(phase + u * 8))) < .041 && level > .18 ? .65 : 0; break;
             case 1: red = v >= 1 - Math.pow(level, 1.26) * .84 ? .50 + .47 * level : Math.abs(v - peak * .9) < .033 && peak > .16 ? .76 : 0; break;
             case 2: {
               const scale = .85 + bass * .44;

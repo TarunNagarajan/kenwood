@@ -46,7 +46,7 @@ export function makeStudio(renderer, scene) {
   key.castShadow = true;
   key.shadow.mapSize.set(1536, 1536);
   Object.assign(key.shadow.camera, { left: -150, right: 150, top: 135, bottom: -125, near: 35, far: 590 });
-  key.shadow.normalBias = .42;
+  key.shadow.normalBias = .66;
   key.shadow.bias = -.00022;
   key.shadow.radius = 3.5;
   scene.add(key, key.target);
@@ -119,6 +119,7 @@ export function makeStudio(renderer, scene) {
       for (const mesh of [shadow, table, wall]) {
         mesh.material.dispose();
         mesh.geometry.dispose();
+        scene.remove(mesh);
       }
       key.shadow.map?.dispose();
     }
