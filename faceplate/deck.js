@@ -9,7 +9,7 @@ import { makeStudio } from './studio.js';
 import { finishMap, formedSurface } from './surface.js';
 import { cameraImage } from './imaging.js';
 import { coatedCover } from './optics.js';
-import { DIM_LEVELS, makeTube } from './tube.js';
+import { makeTube } from './tube.js';
 
 const curve = (points, radius) => {
   const shape = new Shape();
@@ -380,7 +380,7 @@ export function createDeck(stage, pixels) {
   hinge.add(door);
   door.add(...doorMeshes);
   let aperture=0, open=false;
-  let analyzerGain=0, inkGain=0;
+  let analyzerGain=1;
 
   let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=false, changed=true;
   let macro=true, viewYaw=.015, viewTilt=.047, zoom=1;
@@ -490,18 +490,19 @@ export function createDeck(stage, pixels) {
       front=!front; yaw=front?0:.106; tilt=front?.018:.116; changed=true;
       return front;
     },
-    dim(readout) {
-      if (readout) tube.setInk(DIM_LEVELS[inkGain=(inkGain+1)%DIM_LEVELS.length]);
-      else phosphor.material.uniforms.brightness.value=DIM_LEVELS[analyzerGain=(analyzerGain+1)%DIM_LEVELS.length];
-    },
-    toggleLighting() {
-      night = !night;
-      scene.background = room;
-      studio.setNight(night);
-      if (macro) scene.background = screenBackground;
-      tube.setRoom(night ? .34 : .68);
-      lensCover.material.uniforms.roomLight.value = night ? .40 : 1;
-      return night;
+    setLighting(settings) {
+      if (night !== settings.night) {
+        night = settings.night;
+        scene.background = room;
+        studio.setNight(night);
+        screenBackground.set(night ? '#020304' : '#050408');
+        if (macro) scene.background = screenBackground;
+      }
+      analyzerGain = settings.analyzer;
+      phosphor.material.uniforms.brightness.value = analyzerGain;
+      phosphor.material.uniforms.ambient.value = settings.ambient;
+      lensCover.material.uniforms.roomLight.value = settings.ambient;
+      tube.setLighting(settings);
     },
     toggleDoor() {
       if (macro) return;
@@ -526,7 +527,7 @@ export function createDeck(stage, pixels) {
       let intensity=0;
       for(let i=0;i<pixels.length;i+=4) intensity+=pixels[i]+pixels[i+1]*.37;
       intensity/=255*pixels.length/4;
-      intensity*=DIM_LEVELS[analyzerGain];
+      intensity*=analyzerGain;
       tube.update(intensity);
       const cover = lensCover.material.uniforms;
       cover.reflection.value=studio.reflection || null;

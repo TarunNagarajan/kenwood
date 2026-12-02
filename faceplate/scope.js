@@ -8,6 +8,7 @@ export const gridSurface = {width: 103.4, height: 35.1, offsetY: -7.12};
 const fragment = `
   uniform sampler2D cells;
   uniform float brightness;
+  uniform float ambient;
   varying vec2 uvScreen;
   varying vec2 ray;
   const vec2 geometry = vec2(${LANES}.,${ROWS}.);
@@ -82,7 +83,7 @@ const fragment = `
     float pad=max(coolPad,warmPad)*inside;
     vec3 substrate=(vec3(.060,.011,.114)*coolPad + vec3(.103,.012,.090)*warmPad)
                    *inside*gain*(1.-max(level.r,level.g)*.48);
-    vec3 radiance=substrate+core+(nearGlow+wide+echo*.072)*brightness;
+    vec3 radiance=ambient*substrate+core+(nearGlow+wide+echo*.072)*brightness;
     float luminance=max(max(coolCore,warmCore),max(nearGlow.b,nearGlow.r));
     float opacity=clamp(pad*.53+luminance*.81+.12*length(wide),0.,1.);
     gl_FragColor=vec4(radiance,opacity);
@@ -95,7 +96,7 @@ export function createPhosphor(pixels) {
   const texture = new DataTexture(pixels, LANES, ROWS, RGBAFormat, UnsignedByteType);
   texture.minFilter = texture.magFilter = NearestFilter;
   const mesh = new Mesh(new PlaneGeometry(gridSurface.width,gridSurface.height), new ShaderMaterial({
-    uniforms: { cells: { value: texture }, brightness: { value: 1 } },
+    uniforms: { cells: { value: texture }, brightness: { value: 1 }, ambient: { value: 1 } },
     vertexShader: `
         varying vec2 uvScreen;
         varying vec2 ray;
@@ -114,7 +115,7 @@ export function createPhosphor(pixels) {
   return { mesh, texture };
 }
 
-export function paintSpectrum(ctx, pixels, x, y, w, h, gain) {
+export function paintSpectrum(ctx, pixels, x, y, w, h, gain, night) {
   const colors = ['87,196,255','254,72,116'];
   for (let row=0; row<ROWS; row++) {
     const v = (row+.5)/ROWS;
@@ -127,7 +128,7 @@ export function paintSpectrum(ctx, pixels, x, y, w, h, gain) {
       const left = x+w/2+(lane-LANES/2+.178)*pitch;
       for (let layer=0; layer<2; layer++) {
         const top = centerY+(layer===0?.22:-1.28)*height;
-        ctx.fillStyle = layer===0 ? '#27203f' : '#351631';
+        ctx.fillStyle = layer===0 ? (night?'#05070c':'#27203f') : (night?'#0c0609':'#351631');
         ctx.fillRect(left,top,pitch*.644,height);
         const intensity = pixels[cell+layer]/255*gain;
         if (intensity <= .006) continue;

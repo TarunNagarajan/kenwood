@@ -2,7 +2,6 @@ import { CanvasTexture, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace } fr
 import { emissiveInk, matrixText } from './optics.js';
 import { RED_PATTERNS, SCALE_HZ, WHITE_PATTERNS } from './drive.js';
 
-export const DIM_LEVELS = [1,.64,.35,.17];
 export const tubeSurface = {width: 108, height: 52.8};
 const {width,height} = tubeSurface;
 const middle = [-1.5, 57.8];
@@ -62,16 +61,18 @@ function substrate() {
         float glassSeats = exp(-abs(film.y-.921-angle.y*.012)*128.)
                          + .50*exp(-abs(film.y-.095+angle.y*.019)*99.);
         glassSeats *= exp(-pow(abs(p.x+angle.x*.20)*2.13,8.));
-        vec3 black=vec3(.0018,.00145,.0035);
+        vec3 black=vec3(.0018,.00145,.0035)*room;
         vec3 glass=vec3(.018,.0046,.036)*(.38+coating*.62+grain*.07);
-        glass+=vec3(.106,.011,.136)*violet*(room*.72+driveLight*.48);
-        glass+=vec3(.017,.028,.059)*ghost*(.29+room*.41+driveLight*.78);
-        glass+=vec3(.034,.011,.046)*(feed*.21+slit*.13+topGuide*.34+wires*.09)*room;
-        glass+=vec3(.071,.009,.097)*register*(.65+room*.28)+
-               vec3(.136,.031,.124)*glassSeats*(.16+room*.31);
-        vec3 radiance=mix(black,glass,window)
-          +vec3(.062,.026,.089)*braze*(.22+room*.84)
-          +vec3(.015,.011,.023)*exp(-abs(edge+.024)*46.)*room;
+        glass+=vec3(.106,.011,.136)*violet*.49;
+        glass+=vec3(.017,.028,.059)*ghost*.57;
+        glass+=vec3(.034,.011,.046)*(feed*.21+slit*.13+topGuide*.34+wires*.09)*.68;
+        glass+=vec3(.071,.009,.097)*register*.84+
+               vec3(.136,.031,.124)*glassSeats*.37;
+        vec3 reflected = mix(black,glass*room,window)
+          +vec3(.062,.026,.089)*braze*.79*room
+          +vec3(.015,.011,.023)*exp(-abs(edge+.024)*46.)*.68*room;
+        // Only emitted light can illuminate the inside of the tube in darkness.
+        vec3 radiance=reflected+vec3(.005,.011,.021)*ghost*driveLight*window;
         gl_FragColor=vec4(radiance,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -141,6 +142,7 @@ export function makeReadout() {
   canvas.width = 1400;
   canvas.height = 684;
   const ctx = canvas.getContext('2d');
+  let night = false;
   let previous = '';
   let state = {};
   let meterAt = 0;
@@ -177,15 +179,15 @@ export function makeReadout() {
     const elapsed = state.clock || '0:00';
     const track = state.track || '01';
     const clockVisible = transport !== 'PAUSE' || reduced.matches || Math.floor(now/430)%2 === 0;
-    const key = [track,elapsed,transport,clockVisible,voltage,state.volume,state.mode,state.red,state.ice,...meters].join('/');
+    const key = [night,track,elapsed,transport,clockVisible,voltage,state.volume,state.mode,state.red,state.ice,...meters].join('/');
     if (key === previous) return false;
     previous = key;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     const cyan = '#48d8ef';
-    const coolDim = '#38354a';
-    const ghost = '#38234275';
+    const coolDim = night ? '#0d0c14' : '#38354a';
+    const ghost = night ? '#12101765' : '#38234275';
     const warm = '#ee734c';
-    const shades = {ghost:true, scaleX:1.02, glow:4};
+    const shades = {ghost:!night, scaleX:1.02, glow:4};
     const trackText = 'CD  –'+track;
     const trackPitch = Math.min(10.3,452/((trackText.length*6-1)*shades.scaleX));
     matrixText(ctx,trackText,85,78,trackPitch,cyan,'left',shades);
@@ -200,8 +202,8 @@ export function makeReadout() {
     const clockPitch = Math.min(10.7,432/((timer.length*6-1)*clockShades.scaleX));
     matrixText(ctx,timer,1310,77,clockPitch,'#87dffb','right',clockShades);
 
-    bar(73,168,1254,2,'#72328c80');
-    bar(73,172,1254,1,'#5085b548');
+    bar(73,168,1254,2,(night ? '#281a2b44' : '#72328c80'));
+    bar(73,172,1254,1,(night ? '#18212936' : '#5085b548'));
     const mode = state.mode ?? 0;
     const options = [
       ['WAVE',[1,2,4,4,2,1,2]],
@@ -214,10 +216,10 @@ export function makeReadout() {
       const [name,pattern] = options[i];
       const x = 364+i*154;
       const selected = i === mode;
-      letters(name,x,194,14,selected ? '#fa9480' : '#784676','center',1);
+      letters(name,x,194,14,selected ? '#fa9480' : (night ? '#201221' : '#784676'),'center',1);
       pattern.forEach((pad,j)=>{
-        bar(x-28+j*8.1,217-pad*2.7,5.8,2.2,selected ? '#c96069' : '#54398c');
-        if (pad>1) bar(x-28+j*8.1,218,5.8,1.7,selected ? '#475d9b' : '#442c66');
+        bar(x-28+j*8.1,217-pad*2.7,5.8,2.2,selected ? '#c96069' : (night ? '#171326' : '#54398c'));
+        if (pad>1) bar(x-28+j*8.1,218,5.8,1.7,selected ? '#475d9b' : (night ? '#160f1d' : '#442c66'));
       });
     }
     letters('SPECTRUM',91,193,17,'#77addf');
@@ -236,7 +238,7 @@ export function makeReadout() {
       for (let i=0; i<11; i++) {
         const y = 554-i*22;
         const tone = i > 7 ? '#f66755' : i > 4 ? '#6494f4' : '#57d4d9';
-        bar(x,y,31,6,i<meters[side] ? tone : i>7?'#6d2a58':'#473175');
+        bar(x,y,31,6,i<meters[side] ? tone : i>7?(night ? '#1c101a' : '#6d2a58'):(night ? '#141120' : '#473175'));
         bar(side?x-8:x+37,y+2,4,1,'#71639b');
       }
       const id=side ? state.ice : state.red;
@@ -260,6 +262,7 @@ export function makeReadout() {
 
   return {
     canvas, update,
+    setNight(enabled) { night = enabled; },
     set(next) {
       const volumeUntil = state.volume !== undefined && state.volume !== next.volume
         ? performance.now()+1450 : state.volumeUntil;
@@ -286,11 +289,12 @@ export function makeTube() {
       envelope.material.uniforms.activity.value = intensity;
       if (readout.update()) texture.needsUpdate = true;
     },
-    setRoom(value) {
-      board.material.uniforms.room.value=value;
-      envelope.material.uniforms.room.value=value;
+    setLighting({night, ambient, ink: gain}) {
+      board.material.uniforms.room.value=ambient;
+      envelope.material.uniforms.room.value=.68*ambient;
+      ink.material.uniforms.glow.value=gain;
+      readout.setNight(night);
     },
-    setInk(value) { ink.material.uniforms.glow.value=value; },
     dispose() { texture.dispose(); }
   };
 }

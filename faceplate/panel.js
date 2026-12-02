@@ -11,11 +11,26 @@ const layerNames = (color, count) => [
 ];
 const redNames = layerNames('Red',RED_PATTERNS);
 const iceNames = layerNames('White',WHITE_PATTERNS);
+// The receiver remembers separate character and analyzer settings for headlights on/off.
+const dimmers = { night: {ink:4, analyzer:4}, bench: {ink:13, analyzer:13} };
+let night = true;
 let deck;
 const stage = $('stage');
+function applyLighting(renderer) {
+  const bank = night ? dimmers.night : dimmers.bench;
+  renderer.setLighting({
+    night,
+    ambient: night ? .024 : 1,
+    ink: bank.ink / 13,
+    analyzer: bank.analyzer / 13
+  });
+  document.body.classList.toggle('dark-cabin',night);
+  $('lighting').textContent = night ? 'Bench lighting' : 'Night lighting';
+  return renderer;
+}
 const scope = new Scope(
-  (pixels) => deck = createDeck(stage, pixels),
-  (pixels) => deck = makeFlatDisplay(stage, pixels)
+  (pixels) => deck = applyLighting(createDeck(stage, pixels)),
+  (pixels) => deck = applyLighting(makeFlatDisplay(stage, pixels))
 );
 let mode = 0, red = 0, ice = 0, scanStart = 0, previous = 0, motionTime = 0;
 let redChanged = 0, iceChanged = 0;
@@ -80,7 +95,7 @@ function command(name) {
     case 'queue': toggleQueue(); break;
     case 'door': deck?.toggleDoor?.(); break;
     case 'screen': if (deck) setText('display-view',deck.toggleScreen() ? 'Receiver view' : 'Screen view'); break;
-    case 'light': setText('lighting', deck?.toggleLighting() ? 'Bench lighting' : 'Night lighting'); break;
+    case 'light': night = !night; applyLighting(deck); break;
     case 'angle': setText('angle', deck?.toggleView?.() ? 'Studio view' : 'Front view'); break;
     default: post(name);
   }
@@ -151,7 +166,12 @@ document.addEventListener('keydown', (event) => {
   }
   if (key.toLowerCase() === 'd' && !event.ctrlKey && !event.altKey && !event.metaKey && deck) {
     event.preventDefault();
-    if (!event.repeat) deck.dim(event.shiftKey);
+    if (!event.repeat) {
+      const bank = night ? dimmers.night : dimmers.bench;
+      const channel = event.shiftKey ? 'ink' : 'analyzer';
+      bank[channel] = bank[channel] > 1 ? bank[channel]-1 : 13;
+      applyLighting(deck);
+    }
     return;
   }
   const action = {

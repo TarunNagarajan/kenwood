@@ -194,6 +194,7 @@ body.physical {
 .screen-controls button { white-space:nowrap; font-size:11px; letter-spacing:0; padding:4px 8px; }
 body:not(.physical) .screen-controls button:not(#pattern) { display:none; }
 body.physical.screen-view { background:#050408; }
+body.physical.screen-view.dark-cabin { background:#020304; }
 .screen-view .hit-layer, .screen-view #angle { display:none; }
 .screen-view .read-bottom, .screen-view .strip { max-width:1050px; }
 .screen-view .strip { padding-top:3px; }
