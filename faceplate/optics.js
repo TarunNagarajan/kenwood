@@ -202,3 +202,47 @@ export function matrixText(ctx, text, x, y, pitch, color, align='left',
   ctx.fill(lit);
   ctx.shadowBlur = 0;
 }
+
+// The main register uses a finer matrix than the small status symbols. Sample
+// letterforms on that physical grid once per glyph, preserving their serifs.
+const registerGlyphs = new Map();
+function sampleGlyph(char, family) {
+  const key = family + char;
+  if (registerGlyphs.has(key)) return registerGlyphs.get(key);
+  const tile = document.createElement('canvas');
+  tile.width = 29; tile.height = 26;
+  const ctx = tile.getContext('2d', {willReadFrequently:true});
+  ctx.fillStyle = 'white';
+  ctx.font = '23px ' + family;
+  ctx.fillText(char, 1, 21);
+  const pixels = ctx.getImageData(0,0,29,26).data;
+  const points = [];
+  for (let row=0; row<26; row++) for (let col=0; col<29; col++) {
+    const coverage = pixels[(row*29+col)*4+3]/255;
+    if (coverage>.16) points.push([col,row,coverage]);
+  }
+  const glyph = {points, advance:Math.max(4,Math.ceil(ctx.measureText(char).width)+1)};
+  registerGlyphs.set(key,glyph);
+  return glyph;
+}
+
+export function registerText(ctx,text,x,y,pitch,color,maxWidth,align='left',family='Times New Roman, serif') {
+  const glyphs = Array.from(text, char=>sampleGlyph(char,family));
+  const columns = glyphs.reduce((n,g)=>n+g.advance,0);
+  const step = Math.min(pitch,maxWidth/Math.max(1,columns));
+  if (align==='right') x -= columns*step;
+  if (align==='center') x -= columns*step*.5;
+  const strong = new Path2D(), edge = new Path2D();
+  for (const glyph of glyphs) {
+    for (const [col,row,coverage] of glyph.points) {
+      (coverage>.52 ? strong : edge).rect(x+col*step,y+row*pitch,step*.88,pitch*.86);
+    }
+    x += glyph.advance*step;
+  }
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.fill(strong);
+  ctx.globalAlpha *= .53;
+  ctx.fill(edge);
+  ctx.restore();
+}

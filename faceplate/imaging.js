@@ -54,7 +54,7 @@ const gradeFragment = `
       // of the source and leaves a uniformly lit patch at its original level.
       vec3 direct = texture2D(image, uvScreen).rgb;
       vec3 spread = texture2D(halation, uvScreen).rgb;
-      vec3 light = mix(direct, spread, .082) * 1.84;
+      vec3 light = mix(direct, spread, .007) * 1.84;
       // Keep the dark response linear. Ease each primary into the SDR ceiling
       // so the brightest strokes retain detail across all thirteen steps.
       const float knee = .46;

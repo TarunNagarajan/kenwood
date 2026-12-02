@@ -1,7 +1,7 @@
 // One physical lane contains separate cool and warm phosphor pads. Screen rows and
 // lane count are inferred from the close-up, not a claim about the original driver IC.
 export const LANES = 18;
-export const ROWS = 25;
+export const ROWS = 32;
 export const RED_PATTERNS = 6;
 export const WHITE_PATTERNS = 5;
 export const SCALE_HZ = [60,120,250,500,1000,2000,4000,8000,16000];

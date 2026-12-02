@@ -5,6 +5,10 @@ import { LANES, ROWS, PhosphorDrive } from './drive.js';
 
 export const gridSurface = {width: 103.4, height: 32.85, offsetY: -6.40};
 
+// Scene-linear primary strengths, fitted at headlight step 4 through the
+// smoked cover in the editable Cycles study. The driver stores both banks.
+export const phosphorColors = [[.285,.963,2.31],[1.64,.144,.28]];
+
 const fragment = `
   uniform sampler2D cells;
   uniform float brightness;
@@ -12,28 +16,23 @@ const fragment = `
   varying vec2 uvScreen;
   varying vec2 ray;
   const vec2 geometry = vec2(${LANES}.,${ROWS}.);
-  const vec3 coolLight = vec3(.12,.70,1.19);
-  const vec3 warmLight = vec3(1.56,.070,.075);
+  const vec3 coolLight = vec3(${phosphorColors[0].join(",")});
+  const vec3 warmLight = vec3(${phosphorColors[1].join(",")});
 
-  float padShape(vec2 p,vec2 halfSize,float radius,vec2 pixel) {
-    vec2 bounds = abs(p) - halfSize + radius;
-    float d = length(max(bounds,0.)) + min(max(bounds.x,bounds.y),0.) - radius;
-    float edge = clamp(max(pixel.x,pixel.y)*.62,.013,.085);
-    return 1. - smoothstep(-edge,edge,d);
+  float coverage(float distance, float aa) {
+    // Distances are in millimetres. Each axis gets its own pixel footprint.
+    return 1.-smoothstep(-aa,aa,distance);
   }
-
-  float foldedEnd(vec2 p, float halfWidth, float height, float side, float reach, float drop) {
-    float along = p.x*side-halfWidth;
-    float u = clamp(along/max(.001,reach),0.,1.);
-    float edge = max(max(-along,along-reach),abs(p.y+drop*u)-height);
-    float aa = clamp(fwidth(edge)*.58,.008,.095);
-    return (1.-smoothstep(-aa,aa,edge))*smoothstep(.003,.04,reach);
+  float faceDistance(vec2 p,vec2 halfSize,vec2 pitch) {
+    const float radius=.027;
+    vec2 d=(abs(p)-halfSize)*pitch+radius;
+    return length(max(d,0.))+min(max(d.x,d.y),0.)-radius;
   }
-
-  float gaussian(vec2 offset,vec2 spread) {
-    return exp(-dot(offset*spread,offset*spread));
+  float endDistance(vec2 p,float side,float reach,float drop,float width,vec2 pitch) {
+    float along=p.x*side-width;
+    float u=clamp(along/max(.001,reach),0.,1.);
+    return max(max(-along,along-reach)*pitch.x,(abs(p.y+drop*u)-.326)*pitch.y);
   }
-
   void main() {
     float y=(uvScreen.y-.035)/.928;
     float depth=clamp(y,0.,1.);
@@ -46,62 +45,42 @@ const fragment = `
     vec2 pixel=fwidth(grid);
     float inside=step(0.,index.x)*step(index.x,geometry.x-1.)*
                  step(0.,index.y)*step(index.y,geometry.y-1.);
-    bool nearField = index.x >= -1. && index.x <= geometry.x &&
-                     index.y >= -1. && index.y <= geometry.y;
-    if (!nearField) discard;
-    vec2 level=texture2D(cells,(index+.5)/geometry).rg*inside;
-    vec2 cool=local-vec2(-.011,-.196);
-    vec2 warm=local-vec2(.021,.196);
-    // Kenwood's pattern drawings show a horizontal tread and a short inward
-    // facet on each electrode. The facet changes handedness across the centre.
+    if (inside==0.) discard;
+    vec2 level=texture2D(cells,(index+.5)/geometry).rg;
+    // Use adjacent treads to keep overlapping traces distinct. A single
+    // active bank can occupy consecutive treads all the way to the base.
+    if(mod(index.y,2.)>.5) level.r*=1.-level.g;
+    else level.g*=1.-level.r;
     float lane=(index.x+.5)*2./geometry.x-1.;
     float side=lane<0.?1.:-1.;
-    float reach=abs(lane)*(.158-.018*depth);
-    float drop=abs(lane)*.32;
-    float width=.323-.44*reach-.016*depth;
-    cool.x+=side*.41*reach;
-    warm.x+=side*.41*reach;
-    float coolFace=padShape(cool,vec2(width,.161),.028,pixel);
-    float warmFace=padShape(warm,vec2(width*.985,.157),.035,pixel);
-    float coolEnd=foldedEnd(cool,width,.157,side,reach,drop);
-    float warmEnd=foldedEnd(warm,width*.985,.153,side,reach,drop);
-    float coolPad=max(coolFace,coolEnd);
-    float warmPad=max(warmFace,warmEnd);
-    float gain=.91+.13*fract(sin(dot(index,vec2(31.44,77.19)))*43758.5453);
-    // The coating has a sloping border. Its brightest part lies just inside
-    // the pad, with a slight horizontal variation anchored to the electrode.
-    float coolCrown=gaussian(cool-vec2(-.025,.013),vec2(2.65,5.0));
-    float warmCrown=gaussian(warm-vec2(-.025,.013),vec2(2.65,5.0));
-    float tooth=1.+.025*cos(local.x*22.+index.x*2.1)*cos(local.y*11.+index.y);
-    float coolCore=max(coolFace,.54*coolEnd)*level.r;
-    float warmCore=max(warmFace,.58*warmEnd)*level.g;
-    vec3 core = (coolLight*coolCore*(.63+.49*coolCrown) +
-                 warmLight*warmCore*(.62+.50*warmCrown))*gain*tooth*brightness;
-    vec3 nearGlow=(coolLight*level.r*gaussian(cool,vec2(3.25,5.8))+
-                   warmLight*level.g*gaussian(warm,vec2(3.25,5.8)))*.14;
-    vec3 wide=vec3(0.);
-    for(int yy=-1; yy<=1; yy++){
-      for(int xx=-1; xx<=1; xx++){
-        vec2 cell=index+vec2(float(xx),float(yy));
-        float valid=step(0.,cell.x)*step(cell.x,geometry.x-1.)*
-                    step(0.,cell.y)*step(cell.y,geometry.y-1.);
-        vec2 source=texture2D(cells,(cell+.5)/geometry).rg*valid;
-        vec2 offset=grid-(cell+.5);
-        wide+= (coolLight*source.r+warmLight*source.g)*gaussian(offset,vec2(1.12,1.38))*.021;
-      }
-    }
-    // A dim second-surface image slips a fraction of a pad as the viewer moves.
-    vec2 reflection = vec2(.066,-.105) + ray*vec2(.21,.18);
-    vec3 echo = coolLight * level.r * gaussian(cool+reflection,vec2(2.9,4.9)) +
-                warmLight * level.g * gaussian(warm+reflection,vec2(3.4,5.0));
-    float pad=max(coolPad,warmPad)*inside;
-    vec3 substrate=(vec3(.060,.011,.114)*coolPad + vec3(.103,.012,.090)*warmPad)
-                   *inside*gain*(1.-max(level.r,level.g)*.48);
+    float reach=abs(lane)*.17, drop=abs(lane)*.34;
+    float width=.356-.44*reach;
+    vec2 pitch=vec2(103.4*span/geometry.x,32.85*.928/(geometry.y*(.885+.23*depth)));
+    local.x+=side*.43*reach;
+    float front=faceDistance(local,vec2(width,.326),pitch);
+    float end=endDistance(local,side,reach,drop,width,pitch);
+    // Differentiate the continuous grid position. Differentiating across a
+    // cell boundary creates bright one-pixel seams beside isolated electrodes.
+    float aa=max(.009,.53*max(pixel.x*pitch.x,pixel.y*pitch.y));
+    float face=coverage(front,aa), facet=coverage(end,aa);
+    float pad=max(face,facet);
+    float edge=max(0.,min(front,end));
+    float surface=.972+.044*fract(sin(dot(index,vec2(31.44,77.19)))*43758.5453);
+    float grit=1.+.024*sin(local.x*29.+index.x*1.7)*cos(local.y*7.+index.y);
+    vec3 source=coolLight*level.r+warmLight*level.g;
+    float bevel=.87+.13*smoothstep(0.,.065,-min(front,end));
+    vec3 core=source*max(face,.58*facet)*surface*grit*bevel;
+    // Short range scatter at the printed edge and a weak back-surface echo.
+    float spread=.004*exp(-edge/.14);
+    vec2 secondary=local+ray*vec2(.15,.40);
+    float echoDistance=faceDistance(secondary,vec2(width,.326),pitch);
+    float echo=.0016*exp(-max(0.,echoDistance)/.23);
+    vec3 substrate=vec3(.061,.024,.090)*surface;
     // The pad shades the substrate directly. Scattered emission also reaches
     // the viewer through the clear gaps where there is no pad coverage.
-    float coverage=pad*.73;
-    vec3 emission=core+(nearGlow+wide+echo*.029)*brightness;
-    gl_FragColor=vec4(ambient*substrate*coverage+emission,coverage);
+    float opacity=pad*.73;
+    vec3 emission=(core+source*(spread+echo))*brightness;
+    gl_FragColor=vec4(ambient*substrate*opacity+emission,opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }

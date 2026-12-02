@@ -1,5 +1,5 @@
 import { CanvasTexture, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace } from './vendor/renderer.js';
-import { emissiveInk, matrixText } from './optics.js';
+import { emissiveInk, matrixText, registerText } from './optics.js';
 import { SCALE_HZ } from './drive.js';
 
 export const tubeSurface = {width: 108, height: 52.8};
@@ -207,24 +207,19 @@ export function makeReadout() {
     if (key === previous) return false;
     previous = key;
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    const cyan = '#48d8ef';
-    const shades = {ghost:!night, scaleX:1.02, glow:2.2};
+    const cyan = '#79ddf3';
     if (state.selection && !voltage) {
-      matrixText(ctx,state.selection,85,78,10.3,cyan,'left',shades);
+      registerText(ctx,state.selection,59,42,4.95,cyan,1266);
     } else {
-      const trackText = 'CD  –'+track;
-      const trackPitch = Math.min(10.3,452/((trackText.length*6-1)*shades.scaleX));
-      matrixText(ctx,trackText,85,78,trackPitch,cyan,'left',shades);
-      ctx.strokeStyle = '#56c0d4';
-      ctx.lineWidth = 2.7;
+      registerText(ctx,'CD   −'+track,59,42,4.95,cyan,530);
+      ctx.strokeStyle = '#7bc9de';
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.roundRect(578,76,244,68,5);
+      ctx.roundRect(610,61,250,84,7);
       ctx.stroke();
-      matrixText(ctx,voltage?'LEVEL':'P-TIME',700,83,7.9,'#65cde7','center',{scaleX:.81,glow:2});
-      const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed : '';
-      const clockShades = {...shades,scaleX:.79};
-      const clockPitch = timer ? Math.min(10.7,432/((timer.length*6-1)*clockShades.scaleX)) : 10.7;
-      matrixText(ctx,timer,1310,77,clockPitch,'#87dffb','right',clockShades);
+      registerText(ctx,voltage?'LEVEL':'P-TIME',736,49,4.45,'#8fd7e8',230,'center','Arial, sans-serif');
+      const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed.replace(':',' : ') : '';
+      registerText(ctx,timer,1348,42,4.95,'#8bdcf6',437,'right');
     }
 
     bar(73,168,1254,2,(night ? '#281a2b44' : '#72328c80'));
@@ -235,12 +230,13 @@ export function makeReadout() {
     const ice = '#71c9de';
     const warm = '#ec7059';
     letters('IN',70,196,13,etched);
-    letters('IN',142,196,13,ice);
+    letters('IN',142,196,13,warm);
     line([86,207,102,184,123,184,111,206,86,207],etched,2.6);
     disc(177,198,15,ice);
     matrixText(ctx,'CD',208,186,3.8,ice,'left',{scaleX:1.18,glow:.9});
     for(let n=0;n<4;n++) {
-      const x=763+132*n, color=state.active && !state.ended && n===0 ? ice : etched;
+      const x=735+124*n, color=state.active && !state.ended ? warm : etched;
+      letters(['DISP','D.REP','D.SCN','M.RDM'][n],x+35,184,13,trace,'center',0);
       line([x,207,x+72,207,x+69,201],color,2.6);
       if(n<3) {
         ctx.fillStyle=color;
@@ -248,14 +244,20 @@ export function makeReadout() {
         ctx.fill();
       }
     }
+    letters('SBF',61,237,16,trace,'center',0);
     letters('SRC',54,267,17,ice,'center',.6);
+    letters('TUN',61,291,14,etched,'center',0);
+    letters('MD CH',68,314,14,etched,'center',0);
     line([32,284,32,363,39,363],trace);
     letters('CD',62,336,18,ice,'center',.8);
     disc(62,397,16,ice);
     line([29,428,73,428,79,417],trace);
-    letters('POSI',1342,275,14,trace,'center',0);
+    letters('ST',1337,191,14,trace,'center',0);
+    letters('MONO',1340,219,13,etched,'center',0);
+    letters('AUTO',1340,239,13,etched,'center',0);
+    letters('POSI',1342,275,14,'#6387bb','center',0);
     for(let side=0;side<2;side++) {
-      letters(side?'R':'F',1307,307+side*25,15,trace,'center',0);
+      letters(side?'R':'F',1307,307+side*25,15,'#567693','center',0);
       for(let seat=0;seat<2;seat++) {
         const x=1321+seat*26,y=299+side*25;
         ctx.strokeStyle=etched; ctx.lineWidth=2;
@@ -273,6 +275,10 @@ export function makeReadout() {
         bar(x,y,w,3.05,i<meters[side]?tone:etched);
       }
     }
+    ctx.beginPath();
+    ctx.moveTo(1340,615);ctx.lineTo(1378,615);ctx.lineTo(1357,647);
+    ctx.fillStyle=state.active && !state.ended ? '#d5784f' : etched;
+    ctx.fill();
     // The frequency numbers interrupt a row of short dashes on the mask.
     const low=SCALE_HZ[0],high=SCALE_HZ.at(-1);
     let lastEnd=38;
@@ -284,7 +290,7 @@ export function makeReadout() {
       letters(label,x,638,15,'#79b9ca','center',.65);
       lastEnd=x+half;
     }
-    bar(lastEnd,637,Math.max(0,1363-lastEnd),1.7,'#477787');
+    bar(lastEnd,637,Math.max(0,1337-lastEnd),1.7,'#477787');
     return true;
   }
 
