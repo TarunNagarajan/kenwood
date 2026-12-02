@@ -206,6 +206,7 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
         .with_title("Kenwood · Crosslight Receiver")
         .with_inner_size(LogicalSize::new(1010., 678.))
         .with_min_inner_size(LogicalSize::new(410., 360.))
+        .with_background_color((2, 3, 4, 255))
         .with_visible(false)
         .build(&events)?;
     let user_data = std::env::var_os("LOCALAPPDATA")
@@ -217,7 +218,7 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
         .with_url("receiver://localhost/")
         .with_https_scheme(true)
         .with_custom_protocol("receiver".into(), asset)
-        .with_background_color((17, 19, 22, 255))
+        .with_background_color((2, 3, 4, 255))
         .with_browser_accelerator_keys(false)
         .with_default_context_menus(false)
         .with_navigation_handler(|url| url == URL)

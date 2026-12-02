@@ -24,7 +24,8 @@ function contactShadow() {
 }
 
 export function makeStudio(renderer, scene) {
-  scene.background = new Color('#393633');
+  const background = new Color('#393633');
+  scene.background = background;
   scene.fog = new Fog('#393633', 580, 1150);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -126,8 +127,8 @@ export function makeStudio(renderer, scene) {
       reflector.intensity = night ? .32 : .65;
       bounce.intensity = night ? .14 : .44;
       scene.environmentIntensity = night ? .19 : .74;
-      scene.background.set(night ? '#14151b' : '#393633');
-      scene.fog.color.copy(scene.background);
+      background.set(night ? '#14151b' : '#393633');
+      scene.fog.color.copy(background);
       renderer.shadowMap.needsUpdate = true;
     },
     dispose() {

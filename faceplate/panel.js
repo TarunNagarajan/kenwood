@@ -50,8 +50,14 @@ const setText = (id, text) => {
   if (element.textContent !== String(text)) element.textContent = text;
 };
 
-function selectMode(next) {
+let selection = '', selectionUntil = 0;
+function announceSelection(label) {
+  selection = label;
+  selectionUntil = null;
+}
+function selectMode(next, announce = true) {
   mode = next;
+  if (announce) announceSelection(presets[mode]);
   scanStart = performance.now();
   document.querySelectorAll('[data-mode]').forEach((button) => button.setAttribute('aria-pressed', Number(button.dataset.mode) === mode));
 }
@@ -76,6 +82,9 @@ function cycleLayer(color) {
     button.title = `${warm ? 'Red' : 'White'} layer: ${names[choice]}`;
     button.setAttribute('aria-label', button.title);
   });
+  const count = warm ? RED_PATTERNS : WHITE_PATTERNS;
+  const name = choice===0 ? 'Auto' : choice<=count ? String(choice) : choice===count+1 ? 'Scan' : 'Off';
+  announceSelection((warm ? 'RED-' : 'WHT-')+name);
   const redOff=red === RED_PATTERNS+2, iceOff=ice === WHITE_PATTERNS+2;
   setText('color-status', redOff ? iceOff ? 'OFF' : 'ICE' : iceOff ? 'RED' : 'DUAL');
 }
@@ -197,7 +206,9 @@ function animate(now) {
   if (scope.input.active && !reduced.matches) motionTime += dt;
   const theme = mode === 5 ? scanFrame(now-scanStart,WHITE_PATTERNS) : mode;
   setText('pattern', mode === 5 ? `Scan / ${presets[theme]}` : presets[theme]);
+  if (selectionUntil === null) selectionUntil = now + 1350;
   deck?.set({
+    selection: now < selectionUntil ? selection : '',
     track: String(index + 1).padStart(2, '0'), clock: format(scope.input.position),
     active: scope.input.active, ended: scope.input.ended, volume: scope.input.volume,
     levels: scope.drive.bands
@@ -210,6 +221,6 @@ function animate(now) {
   scope.draw(motionTime, dt, redPattern, icePattern);
   requestAnimationFrame(animate);
 }
-selectMode(0);
+selectMode(0,false);
 post('ready');
 requestAnimationFrame(animate);

@@ -164,6 +164,28 @@ export function makeReadout() {
     ctx.fillStyle = color;
     ctx.fillRect(x,y,w,h);
   }
+  function line(points,color,lineWidth=2) {
+    ctx.beginPath();
+    ctx.moveTo(points[0],points[1]);
+    for (let i=2;i<points.length;i+=2) ctx.lineTo(points[i],points[i+1]);
+    ctx.lineWidth=lineWidth;
+    ctx.strokeStyle=color;
+    ctx.stroke();
+  }
+  function disc(x,y,r,color) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.transform(1,0,-.32,.72,0,0);
+    for (const size of [r,r*.30]) {
+      ctx.beginPath(); ctx.arc(0,0,size,0,2*Math.PI);
+      ctx.strokeStyle=color; ctx.lineWidth=r*.15; ctx.stroke();
+    }
+    for(const angle of [-2.7,-2.25,-.58,-.32,1.1,1.4]) {
+      const dx=Math.cos(angle),dy=Math.sin(angle);
+      line([dx*r*.48,dy*r*.48,dx*r*.92,dy*r*.92],color,r*.115);
+    }
+    ctx.restore();
+  }
   function update() {
     const now=performance.now();
     const voltage = now < state.volumeUntil;
@@ -181,25 +203,29 @@ export function makeReadout() {
     const elapsed = state.clock || '0:00';
     const track = state.track || '01';
     const clockVisible = transport !== 'PAUSE' || reduced.matches || Math.floor(now/430)%2 === 0;
-    const key = [night,track,elapsed,transport,clockVisible,voltage,state.volume,...meters].join('/');
+    const key = [night,state.selection,track,elapsed,transport,clockVisible,voltage,state.volume,...meters].join('/');
     if (key === previous) return false;
     previous = key;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     const cyan = '#48d8ef';
     const shades = {ghost:!night, scaleX:1.02, glow:2.2};
-    const trackText = 'CD  –'+track;
-    const trackPitch = Math.min(10.3,452/((trackText.length*6-1)*shades.scaleX));
-    matrixText(ctx,trackText,85,78,trackPitch,cyan,'left',shades);
-    ctx.strokeStyle = '#56c0d4';
-    ctx.lineWidth = 2.7;
-    ctx.beginPath();
-    ctx.roundRect(578,76,244,68,5);
-    ctx.stroke();
-    matrixText(ctx,voltage?'LEVEL':'P-TIME',700,83,7.9,'#65cde7','center',{scaleX:.81,glow:2});
-    const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed : '';
-    const clockShades = {...shades,scaleX:.79};
-    const clockPitch = timer ? Math.min(10.7,432/((timer.length*6-1)*clockShades.scaleX)) : 10.7;
-    matrixText(ctx,timer,1310,77,clockPitch,'#87dffb','right',clockShades);
+    if (state.selection && !voltage) {
+      matrixText(ctx,state.selection,85,78,10.3,cyan,'left',shades);
+    } else {
+      const trackText = 'CD  –'+track;
+      const trackPitch = Math.min(10.3,452/((trackText.length*6-1)*shades.scaleX));
+      matrixText(ctx,trackText,85,78,trackPitch,cyan,'left',shades);
+      ctx.strokeStyle = '#56c0d4';
+      ctx.lineWidth = 2.7;
+      ctx.beginPath();
+      ctx.roundRect(578,76,244,68,5);
+      ctx.stroke();
+      matrixText(ctx,voltage?'LEVEL':'P-TIME',700,83,7.9,'#65cde7','center',{scaleX:.81,glow:2});
+      const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed : '';
+      const clockShades = {...shades,scaleX:.79};
+      const clockPitch = timer ? Math.min(10.7,432/((timer.length*6-1)*clockShades.scaleX)) : 10.7;
+      matrixText(ctx,timer,1310,77,clockPitch,'#87dffb','right',clockShades);
+    }
 
     bar(73,168,1254,2,(night ? '#281a2b44' : '#72328c80'));
     bar(73,172,1254,1,(night ? '#18212936' : '#5085b548'));
@@ -208,28 +234,6 @@ export function makeReadout() {
     const trace = night ? '#242431' : '#716379';
     const ice = '#71c9de';
     const warm = '#ec7059';
-    function line(points,color,lineWidth=2) {
-      ctx.beginPath();
-      ctx.moveTo(points[0],points[1]);
-      for (let i=2;i<points.length;i+=2) ctx.lineTo(points[i],points[i+1]);
-      ctx.lineWidth=lineWidth;
-      ctx.strokeStyle=color;
-      ctx.stroke();
-    }
-    function disc(x,y,r,color) {
-      ctx.save();
-      ctx.translate(x,y);
-      ctx.transform(1,0,-.32,.72,0,0);
-      for (const size of [r,r*.30]) {
-        ctx.beginPath(); ctx.arc(0,0,size,0,2*Math.PI);
-        ctx.strokeStyle=color; ctx.lineWidth=r*.15; ctx.stroke();
-      }
-      for(const angle of [-2.7,-2.25,-.58,-.32,1.1,1.4]) {
-        const dx=Math.cos(angle),dy=Math.sin(angle);
-        line([dx*r*.48,dy*r*.48,dx*r*.92,dy*r*.92],color,r*.115);
-      }
-      ctx.restore();
-    }
     letters('IN',70,196,13,etched);
     letters('IN',142,196,13,ice);
     line([86,207,102,184,123,184,111,206,86,207],etched,2.6);

@@ -71,7 +71,7 @@ export function createDeck(stage, pixels) {
   stage.prepend(renderer.domElement);
 
   const scene = new Scene();
-  const studio = makeStudio(renderer, scene);
+  let studio;
   const optics = cameraImage(renderer);
   const camera = new PerspectiveCamera(27, 1, .5, 1800);
   const root = new Group();
@@ -382,13 +382,21 @@ export function createDeck(stage, pixels) {
   let aperture=0, open=false;
   let analyzerGain=1;
 
-  let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=false, changed=true;
+  let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=null, changed=true;
   let macro=true, viewYaw=.015, viewTilt=.047, zoom=1;
-  const room = scene.background;
+  let room;
   const screenBackground = new Color('#050408');
+  function setEnvironment() {
+    if (!studio && (!macro || night === false)) {
+      studio = makeStudio(renderer,scene);
+      room = scene.background;
+    }
+    studio?.setNight(night);
+    scene.background = macro ? screenBackground : room;
+  }
   function activeView() {
     camera.layers.set(macro?1:0);
-    scene.background=macro ? screenBackground : room;
+    setEnvironment();
     lensCover.material.uniforms.closeup.value=Number(macro);
     optics.setCloseup(macro);
     document.body.classList.toggle('screen-view',macro);
@@ -493,12 +501,10 @@ export function createDeck(stage, pixels) {
     setLighting(settings) {
       if (night !== settings.night) {
         night = settings.night;
-        scene.background = room;
-        studio.setNight(night);
         optics.setNight(night);
         lensCover.material.uniforms.night.value = night;
         screenBackground.set(night ? '#020304' : '#050408');
-        if (macro) scene.background = screenBackground;
+        setEnvironment();
       }
       analyzerGain = settings.analyzer;
       phosphor.material.uniforms.brightness.value = analyzerGain;
@@ -521,7 +527,7 @@ export function createDeck(stage, pixels) {
       if(Math.abs(aperture-angle)>.001) {
         aperture=reduced.matches?angle:aperture+(angle-aperture)*.16;
         hinge.rotation.x=aperture;
-        studio.refreshShadows();
+        studio?.refreshShadows();
         changed=true;
       }
       frameCamera();
@@ -532,8 +538,8 @@ export function createDeck(stage, pixels) {
       intensity*=analyzerGain;
       tube.update(intensity);
       const cover = lensCover.material.uniforms;
-      cover.reflection.value=studio.reflection || null;
-      cover.photoReady.value=Boolean(studio.reflection);
+      cover.reflection.value=studio?.reflection || null;
+      cover.photoReady.value=Boolean(studio?.reflection);
       phosphorSpill.intensity=(night?9.5:3.8)*intensity;
       tube.board.getWorldPosition(focus).applyMatrix4(camera.matrixWorldInverse);
       optics.draw(scene,camera,-focus.z);
@@ -543,7 +549,7 @@ export function createDeck(stage, pixels) {
       resize.disconnect();
       controls.abort();
       stage.classList.remove('orbiting');
-      studio.dispose(); optics.dispose();
+      studio?.dispose(); optics.dispose();
       tube.dispose();
       for (const texture of [grain,satin,molded,phosphorData]) texture.dispose();
       root.traverse((item)=>{
