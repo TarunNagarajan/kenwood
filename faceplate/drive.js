@@ -63,6 +63,8 @@ export class PhosphorDrive {
 
   latch(peaks, t, active, mode, warmMode, coolMode) {
     const bass = logMean(this.bands, 0, 7);
+    const presence = active ? clamp((Math.max(...this.bands) - .028) / .44) : 0;
+    const playing = presence > 0;
     const longPeak = logMean(peaks, 0, 12);
     const coolPreset = coolMode === 0 ? mode : coolMode - 1;
     const warmPreset = warmMode === 0 ? mode : warmMode - 1;
@@ -72,7 +74,7 @@ export class PhosphorDrive {
       const to = (lane+1)*BANDS/LANES;
       const power = clamp(logMean(this.bands, from, to));
       const peak = clamp(logMean(peaks, from, to));
-      const lift = power ** 1.45;
+      const lift = power ** 1.13;
       const beat = t * 4.1;
       const slant = Math.sin(beat - f*10.8);
       const whiteTop = Math.floor(lift * (ROWS - 1));
@@ -84,11 +86,11 @@ export class PhosphorDrive {
         const cell = row*LANES+lane;
         const bar = row <= whiteTop && power > .075;
         let cool = 0, warm = 0;
-        if (active && coolPreset < 5) {
+        if (playing && coolPreset < 5) {
           switch (coolPreset) {
             case 0:
-              cool = bar ? .7 + .28*power : ribbon(y, whiteTrace, .068) && power>.12 ? .56 + power*.31 : 0;
-              if (row===0 && power>.045) cool = Math.max(cool,.36);
+              cool = bar ? .7 + .28*power : ribbon(y, whiteTrace, .062) ? presence*(.38 + power*.46) : 0;
+              if (row===0) cool = Math.max(cool,presence*(.19+.29*power));
               break;
             case 1:
               cool = bar ? .64 + .33*power : ribbon(y,peak**1.45, .038) && peak>.18 ? .67 : 0;
@@ -106,10 +108,11 @@ export class PhosphorDrive {
               break;
           }
         }
-        if (active && warmPreset < 5) {
+        if (playing && warmPreset < 5) {
           switch (warmPreset) {
             case 0:
-              if (power>.16 && (interval(y,fallingRed,.956) || ribbon(y,redTrace,.072))) warm=.56+.4*power;
+              if (power>.17 && interval(y,fallingRed,.956)) warm=.47+.42*power;
+              if (ribbon(y,redTrace,.076)) warm=Math.max(warm,presence*(.38+.42*power));
               break;
             case 1:
               if (power>.105 && interval(y,.96-lift*.78,.962)) warm=.48+.50*power;
@@ -130,8 +133,8 @@ export class PhosphorDrive {
               break;
           }
         }
-        this.targetCool[cell] = clamp(cool);
-        this.targetWarm[cell] = clamp(warm);
+        this.targetCool[cell] = clamp(cool * (.22 + .78*presence));
+        this.targetWarm[cell] = clamp(warm * (.22 + .78*presence));
       }
     }
   }

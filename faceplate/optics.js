@@ -9,7 +9,7 @@ export function coatedCover(contour) {
     return 6.98 - .52 * Math.min(1.5,edge);
   }, {columns:64, rows:48});
   const material = new ShaderMaterial({
-    uniforms: { roomLight: { value: 1 } },
+    uniforms: { roomLight: { value: 1 }, closeup: { value: 0 } },
     vertexShader: `
       varying vec3 positionWorld;
       varying vec3 normalWorld;
@@ -23,6 +23,7 @@ export function coatedCover(contour) {
     `,
     fragmentShader: `
       uniform float roomLight;
+      uniform float closeup;
       varying vec3 positionWorld;
       varying vec3 normalWorld;
       varying vec2 coverUv;
@@ -57,6 +58,24 @@ export function coatedCover(contour) {
                        + vec3(.83,.72,.56)*bounce*.11) +
           vec3(.95,.90,.83)*wear;
         float alpha = clamp(.26 + grazing*.28,0.,.46);
+        if (closeup > .5) {
+          // The close-up uses a large diffused source outside the active rows.
+          // Its reflected position follows the viewing ray across the curved cover.
+          vec2 aperture = (positionWorld.xy - vec2(-1.5,57.8)) / vec2(55.75,28.15);
+          vec2 q = abs(aperture) - vec2(.945,.918) + .07;
+          float d = length(max(q,0.)) + min(max(q.x,q.y),0.) - .07;
+          float glass = 1. - smoothstep(-.005,.063,d);
+          if (glass < .001) discard;
+          float source = strip(hit,vec2(-21.,118.+hit.x*.063),vec2(50.,6.),31.);
+          float rake = strip(hit,vec2(132.,14.+hit.x*.091),vec2(51.,10.),47.);
+          float rim = exp(-abs(d+.029)*50.) * (.62+.38*sin(aperture.x*2.17+.8));
+          float glaze = exp(-pow(abs(aperture.y-.58+.085*aperture.x)*3.2,2.)) *
+                        exp(-pow(abs(aperture.x+.24)*1.48,4.));
+          radiance = vec3(.21,.229,.30)*source*.46 + vec3(.28,.12,.13)*rake*.095
+                   + vec3(.067,.025,.081)*glaze + vec3(.142,.052,.196)*rim*.31
+                   + vec3(.83,.74,.93)*wear*.36;
+          alpha = glass * (.13 + .13*source + .15*rim + grazing*.38);
+        }
         gl_FragColor = vec4(radiance*roomLight, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -71,7 +90,7 @@ export function coatedCover(contour) {
 
 export function emissiveInk(map) {
   return new ShaderMaterial({
-    uniforms: { ink: { value: map } },
+    uniforms: { ink: { value: map }, glow: { value: 1 } },
     vertexShader: `
       varying vec2 film;
       void main() {
@@ -81,10 +100,11 @@ export function emissiveInk(map) {
     `,
     fragmentShader: `
       uniform sampler2D ink;
+      uniform float glow;
       varying vec2 film;
       void main() {
         vec4 pixel = texture2D(ink, film);
-        gl_FragColor = vec4(pixel.rgb * 1.51, pixel.a);
+        gl_FragColor = vec4(pixel.rgb * 1.51 * glow, pixel.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -94,7 +114,7 @@ export function emissiveInk(map) {
 }
 
 const glyphs = {
-  '0':[14,17,19,21,25,17,14], '1':[4,12,4,4,4,4,14],
+  '0':[14,17,17,17,17,17,14], '1':[4,12,4,4,4,4,14],
   '2':[14,17,1,2,4,8,31], '3':[30,1,1,14,1,1,30],
   '4':[2,6,10,18,31,2,2], '5':[31,16,30,1,1,17,14],
   '6':[7,8,16,30,17,17,14], '7':[31,1,2,4,8,8,8],

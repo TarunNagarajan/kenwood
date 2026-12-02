@@ -215,3 +215,13 @@ body.physical.screen-view { background:#050408; }
   .physical .read-bottom #notice { order:1; width:100%; text-align:left; }
   .physical .read-bottom #notice:empty { display:none; }
 }
+/* Fullscreen shows the glass; keyboard focus brings the transport back into view. */
+.physical.screen-view.fullscreen main { grid-template-rows:minmax(0,1fr); }
+.physical.screen-view.fullscreen :is(.strip,.read-bottom) {
+  position:absolute; inset-inline:0; bottom:0; opacity:0; transition:opacity 120ms;
+}
+.physical.screen-view.fullscreen .strip { bottom:38px; }
+.physical.screen-view.fullscreen :is(.strip,.read-bottom):is(:hover,:focus-within) { opacity:1; }
+@media (prefers-reduced-motion: reduce) {
+  .physical.screen-view.fullscreen :is(.strip,.read-bottom) { transition:none; }
+}

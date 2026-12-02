@@ -53,6 +53,7 @@ function command(name) {
   }
 }
 
+window.receiverFullscreen = (enabled) => document.body.classList.toggle('fullscreen',enabled);
 window.receiverQueue = (tracks) => {
   $('tracks').replaceChildren(...tracks.map((title, i) => {
     const item = document.createElement('li');
@@ -112,6 +113,11 @@ document.addEventListener('keydown', (event) => {
     if (!event.repeat) post('fullscreen');
     return;
   }
+  if (key.toLowerCase() === 'd' && !event.ctrlKey && !event.altKey && !event.metaKey && deck) {
+    event.preventDefault();
+    if (!event.repeat) deck.dim(event.shiftKey);
+    return;
+  }
   const action = {
     F2: 'screen', ' ': 'pause', ArrowLeft: 'previous', ArrowRight: 'next',
     ArrowUp: 'louder', ArrowDown: 'quieter', '[': 'back', ']': 'forward',
@@ -138,6 +144,7 @@ function animate(now) {
   deck?.set({
     track: String(index + 1).padStart(2, '0'), clock: format(scope.input.position),
     active: scope.input.active, ended: scope.input.ended, volume: scope.input.volume,
+    levels: scope.input.levels,
     mode: presets[theme].toUpperCase(), red, ice
   });
   scope.draw(motionTime, dt, theme, red, ice);

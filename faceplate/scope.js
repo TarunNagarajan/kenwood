@@ -9,9 +9,10 @@ const fragment = `
   uniform float emission;
   uniform float brightness;
   varying vec2 uvScreen;
+  varying vec2 ray;
   const vec2 geometry = vec2(${LANES}.,${ROWS}.);
-  const vec3 coolLight = vec3(.038,.265,1.44);
-  const vec3 warmLight = vec3(1.76,.041,.064);
+  const vec3 coolLight = vec3(.025,.51,1.37);
+  const vec3 warmLight = vec3(1.69,.034,.139);
 
   float padShape(vec2 p,vec2 halfSize,float radius,vec2 pixel) {
     vec2 bounds = abs(p) - halfSize + radius;
@@ -40,11 +41,14 @@ const fragment = `
                      index.y >= -1. && index.y <= geometry.y;
     if (!nearField) discard;
     vec2 level=texture2D(cells,(index+.5)/geometry).rg*inside;
-    vec2 cool=local-vec2(-.002,-.108);
-    vec2 warm=local-vec2(.004,.101);
+    vec2 cool=local-vec2(-.026,-.126);
+    vec2 warm=local-vec2(.027,.128);
+    float lean=clamp((index.x-8.5)*.024,-.2,.2)*(.48+.52*depth);
+    cool.y+=cool.x*lean;
+    warm.y+=warm.x*lean;
     float width=.325-.015*depth;
-    float coolPad=padShape(cool,vec2(width,.151),.047,pixel);
-    float warmPad=padShape(warm,vec2(width*.985,.143),.052,pixel);
+    float coolPad=padShape(cool,vec2(width,.176),.072,pixel);
+    float warmPad=padShape(warm,vec2(width*.985,.174),.082,pixel);
     float gain=.94+.082*fract(sin(dot(index,vec2(31.44,77.19)))*43758.5453);
     float coarseX=fract(local.x*63.31+.17);
     float coarseY=fract(local.y*32.27);
@@ -52,7 +56,7 @@ const fragment = `
     float grain=1.+dust*(1.-smoothstep(.03,.105,max(pixel.x,pixel.y)));
     float coolCore=coolPad*level.r;
     float warmCore=warmPad*level.g;
-    vec3 core = (vec3(.38,.96,2.47)*coolCore + vec3(2.42,.108,.089)*warmCore)
+    vec3 core = (vec3(.055,.59,1.47)*coolCore + vec3(1.67,.086,.123)*warmCore)
                 * gain*grain*brightness;
     // The emissive coating is strongest at its center. Only a small fraction
     // scatters sideways before the camera's separate halation pass.
@@ -69,11 +73,16 @@ const fragment = `
         wide+= (coolLight*source.r+warmLight*source.g)*gaussian(offset,vec2(1.12,1.38))*.066;
       }
     }
+    // A dim second-surface image slips a fraction of a pad as the viewer moves.
+    vec2 reflection = vec2(.066,-.105) + ray*vec2(.21,.18);
+    vec3 echo = coolLight * level.r * gaussian(cool+reflection,vec2(2.9,4.9)) +
+                warmLight * level.g * gaussian(warm+reflection,vec2(3.4,5.0));
     float pad=max(coolPad,warmPad)*inside;
-    vec3 substrate=vec3(.064,.013,.062)*pad*(1.-max(level.r,level.g)*.66);
-    vec3 radiance=substrate+(core+nearGlow*brightness+wide*brightness)*emission;
+    vec3 substrate=(vec3(.060,.011,.114)*coolPad + vec3(.103,.012,.090)*warmPad)
+                   *inside*gain*(1.-max(level.r,level.g)*.48);
+    vec3 radiance=substrate+(core+(nearGlow+wide+echo*.072)*brightness)*emission;
     float luminance=max(max(coolCore,warmCore),max(nearGlow.b,nearGlow.r));
-    float opacity=clamp(pad*.30+luminance*.84+.13*length(wide),0.,1.);
+    float opacity=clamp(pad*.53+luminance*.81+.12*length(wide),0.,1.);
     gl_FragColor=vec4(radiance,opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -90,8 +99,26 @@ export function createPhosphor(pixels, width, height, sceneSpace = false) {
       brightness: { value: 1 }
     },
     vertexShader: sceneSpace
-      ? 'varying vec2 uvScreen; void main(){uvScreen=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
-      : 'varying vec2 uvScreen; void main(){uvScreen=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      ? `
+        varying vec2 uvScreen;
+        varying vec2 ray;
+        void main() {
+          uvScreen=uv;
+          vec4 world=modelMatrix*vec4(position,1.);
+          vec3 sight=cameraPosition-world.xyz;
+          ray=sight.xy/max(1.,abs(sight.z));
+          gl_Position=projectionMatrix*viewMatrix*world;
+        }
+      `
+      : `
+        varying vec2 uvScreen;
+        varying vec2 ray;
+        void main() {
+          uvScreen=uv;
+          ray=vec2(0.);
+          gl_Position=vec4(position.xy,0.,1.);
+        }
+      `,
     fragmentShader: fragment,
     transparent: true,
     depthWrite: false,

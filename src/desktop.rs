@@ -262,7 +262,9 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                                 .fullscreen()
                                 .is_none()
                                 .then_some(Fullscreen::Borderless(None));
+                            let enabled = fullscreen.is_some();
                             window.set_fullscreen(fullscreen);
+                            view.evaluate_script(&format!("window.receiverFullscreen({enabled})"))?;
                         }
                         "ready" => {
                             if !ready && !app.paused {

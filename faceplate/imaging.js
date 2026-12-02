@@ -39,6 +39,7 @@ const gradeFragment = `
   uniform sampler2D halation;
   uniform sampler2D sceneDepth;
   uniform float focusDistance;
+  uniform bool closeup;
   uniform vec2 clipPlane;
   uniform vec2 pixel;
   varying vec2 uvScreen;
@@ -49,29 +50,31 @@ const gradeFragment = `
   void main() {
     vec2 fromCenter = uvScreen - .5;
     float radius2 = dot(fromCenter, fromCenter);
-    vec2 separation = fromCenter * radius2 * pixel * .72;
+    vec2 separation = fromCenter * radius2 * pixel * (closeup?.43:.72);
     vec3 sceneColor = texture2D(image, uvScreen).rgb;
     sceneColor.r = texture2D(image, uvScreen + separation).r;
     sceneColor.b = texture2D(image, uvScreen - separation).b;
-    float distance = distanceAt(uvScreen);
-    float coc = min(7.5, abs(1. - focusDistance/max(1.,distance))*20.);
-    if (coc >= .8) {
-      vec3 blended = sceneColor * 2.;
-      float mass = 2.;
-      for (int tap=0; tap<7; tap++) {
-        float angle=float(tap)*.8975979;
-        vec2 offset = pixel*coc * vec2(cos(angle),sin(angle));
-        float nearbyDepth = distanceAt(uvScreen+offset);
-        // Lens blur must not drag the wall across the opaque silhouette.
-        float weight = 1.-smoothstep(7., 27., abs(distance-nearbyDepth));
-        blended += texture2D(image, uvScreen+offset).rgb*weight;
-        mass += weight;
+    if (!closeup) {
+      float distance = distanceAt(uvScreen);
+      float coc = min(7.5, abs(1. - focusDistance/max(1.,distance))*20.);
+      if (coc >= .8) {
+        vec3 blended = sceneColor * 2.;
+        float mass = 2.;
+        for (int tap=0; tap<7; tap++) {
+          float angle=float(tap)*.8975979;
+          vec2 offset = pixel*coc * vec2(cos(angle),sin(angle));
+          float nearbyDepth = distanceAt(uvScreen+offset);
+          // Lens blur must not drag the wall across the opaque silhouette.
+          float weight = 1.-smoothstep(7., 27., abs(distance-nearbyDepth));
+          blended += texture2D(image, uvScreen+offset).rgb*weight;
+          mass += weight;
+        }
+        sceneColor = blended/mass;
       }
-      sceneColor = blended/mass;
     }
     vec3 glow = texture2D(halation, uvScreen).rgb;
     sceneColor += glow * vec3(.38, .35, .49);
-    sceneColor *= 1. - radius2 * .48;
+    sceneColor *= 1. - radius2 * (closeup?.30:.48);
     float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
     sceneColor *= .989 + grain * .022;
     gl_FragColor = vec4(sceneColor, 1.);
@@ -84,13 +87,15 @@ export function cameraImage(renderer) {
   if (!renderer.extensions.has('EXT_color_buffer_float')) {
     return {
       resize() {},
+      setCloseup() {},
       draw(scene, camera) { renderer.render(scene, camera); },
       dispose() {}
     };
   }
+  const samples = Math.min(4, renderer.capabilities.maxSamples);
   const lit = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter,
-    samples: Math.min(4, renderer.capabilities.maxSamples)
+    samples
   });
   lit.depthTexture = new DepthTexture(1, 1, UnsignedIntType);
   const blur = [0,1].map(() => new WebGLRenderTarget(1, 1, {
@@ -108,7 +113,7 @@ export function cameraImage(renderer) {
     uniforms: {
       image: { value: lit.texture }, halation: { value: blur[1].texture },
       sceneDepth: { value: lit.depthTexture }, focusDistance: { value: 330 },
-      clipPlane: { value: new Vector2() }, pixel: { value: new Vector2() }
+      closeup: { value: false }, clipPlane: { value: new Vector2() }, pixel: { value: new Vector2() }
     },
     depthTest: false, depthWrite: false
   });
@@ -117,6 +122,13 @@ export function cameraImage(renderer) {
   raster.add(rectangle);
   const ortho = new Camera();
   return {
+    setCloseup(value) {
+      grade.uniforms.closeup.value = value;
+      const count = value ? 0 : samples;
+      if (lit.samples === count) return;
+      lit.samples = count;
+      lit.dispose();
+    },
     resize(w, h) {
       lit.setSize(w, h);
       for (const target of blur) target.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));

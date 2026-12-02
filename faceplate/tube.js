@@ -22,6 +22,7 @@ function substrate() {
       uniform float driveLight;
       varying vec2 film;
       varying vec3 view;
+      float sq(float x) { return x*x; }
       float line(float x,float y,float halfWidth) {
         float aa=max(.00025,fwidth(x)*.55);
         return 1.-smoothstep(halfWidth-aa,halfWidth+aa,abs(x-y));
@@ -37,27 +38,34 @@ function substrate() {
         float window=1.-smoothstep(-.006,.002,edge);
         float coating=exp(-dot(p*vec2(2.52,2.3),p*vec2(2.52,2.3)));
         float grain=fract(sin(dot(floor(film*vec2(1409.,809.)),vec2(91.7,22.3)))*43758.5453);
-        float ghost=exp(-pow((film.y-.155+angle.y*.091+p.x*.032)*8.,2.))
-                     *exp(-pow((p.x+angle.x*.17)*2.6,4.));
-        float violet=exp(-pow((film.y-.768-angle.y*.072-p.x*.033)*18.,2.))
-                     *exp(-pow((p.x+angle.x*.21)*2.15,6.));
+        float ghost=exp(-sq((film.y-.155+angle.y*.091+p.x*.032)*8.))
+                     *exp(-pow(abs(p.x+angle.x*.17)*2.6,4.));
+        float violet=exp(-sq((film.y-.768-angle.y*.072-p.x*.033)*18.))
+                     *exp(-pow(abs(p.x+angle.x*.21)*2.15,6.));
         float slit=line(film.y,.795+angle.y*.018,.008);
         float braze=(line(edge,-.012,.0018)*.60+line(edge,-.007,.0021)*.28)
                     * (.31+.50*pow(film.y,.4)+.18*sin(film.x*11.+angle.x*8.));
         float feed=smoothstep(.625,.63,film.y)*(1.-smoothstep(.768,.79,film.y));
         feed *= line(fract(film.x*76.),.51,.095) * .38 + .16;
-        float topGuide=line(film.y,.822,.0018)*exp(-pow(p.x*2.18,6.));
+        float topGuide=line(film.y,.822,.0018)*exp(-pow(abs(p.x)*2.18,6.));
         float wires=0.;
         for(int i=0;i<5;i++) {
           float f=float(i);
           wires+=line(film.y,.177+f*.135+angle.y*.014,.00048)
-                 *exp(-pow(p.x*2.5,6.));
+                 *exp(-pow(abs(p.x)*2.5,6.));
         }
+        float register = smoothstep(.726,.738,film.y) * (1.-smoothstep(.884,.893,film.y));
+        register *= 1.-smoothstep(.443,.464,abs(p.x));
+        float glassSeats = exp(-abs(film.y-.921-angle.y*.012)*128.)
+                         + .50*exp(-abs(film.y-.095+angle.y*.019)*99.);
+        glassSeats *= exp(-pow(abs(p.x+angle.x*.20)*2.13,8.));
         vec3 black=vec3(.0018,.00145,.0035);
-        vec3 glass=vec3(.012,.0038,.030)*(.42+coating*.58+grain*.055);
-        glass+=vec3(.043,.0084,.077)*violet*(room*.72+driveLight*.65);
-        glass+=vec3(.011,.020,.054)*ghost*(.27+room*.35+driveLight*.62);
+        vec3 glass=vec3(.018,.0046,.036)*(.38+coating*.62+grain*.07);
+        glass+=vec3(.106,.011,.136)*violet*(room*.72+driveLight*.48);
+        glass+=vec3(.017,.028,.059)*ghost*(.29+room*.41+driveLight*.78);
         glass+=vec3(.034,.011,.046)*(feed*.21+slit*.13+topGuide*.34+wires*.09)*room;
+        glass+=vec3(.071,.009,.097)*register*(.65+room*.28)+
+               vec3(.136,.031,.124)*glassSeats*(.16+room*.31);
         vec3 radiance=mix(black,glass,window)
           +vec3(.062,.026,.089)*braze*(.22+room*.84)
           +vec3(.015,.011,.023)*exp(-abs(edge+.024)*46.)*room;
@@ -84,12 +92,15 @@ export function makeTube() {
   ink.position.set(...middle, 6.14);
   ink.renderOrder = 3;
 
-  const bands = ['40','100','250','500','1k','2k','5k','16k'];
+  const bands = [[40,'40'],[80,'80'],[160,'160'],[315,'315'],[630,'630'],
+    [1250,'1.25k'],[2500,'2.5k'],[5000,'5k'],[10000,'10k'],[16000,'16k']];
   const presets = [
     'CROSS WAVE', 'RED CURTAIN', 'HEART ATTACK', 'CYBER SWING', 'PLASMA'
   ];
   let previous = '';
   let state = {};
+  let meterAt = 0;
+  let meters = [0,0];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   function letters(text,x,y,size,color,align='left',glow=2) {
@@ -107,58 +118,84 @@ export function makeTube() {
   }
   function update(intensity) {
     board.material.uniforms.driveLight.value = intensity;
-    const voltage = performance.now() < state.volumeUntil;
+    const now=performance.now();
+    const voltage = now < state.volumeUntil;
+    if (now >= meterAt) {
+      meterAt = now+78;
+      const levels = state.active && !state.ended ? state.levels || [] : [];
+      const level = (values) => {
+        if (!values.length) return 0;
+        const mean = values.reduce((sum,v) => sum+v*v,0)/values.length;
+        return Math.round(Math.sqrt(mean)*11);
+      };
+      meters = [level(levels.slice(0,10)),level(levels.slice(22,32))];
+    }
     const transport = state.ended ? 'STOP' : state.active ? 'PLAY' : 'PAUSE';
     const elapsed = state.clock || '0:00';
     const track = state.track || '01';
-    const clockVisible = transport !== 'PAUSE' || reduced.matches || Math.floor(performance.now()/430)%2 === 0;
-    const key = [track,elapsed,transport,clockVisible,voltage,state.volume,state.mode,state.red,state.ice].join('/');
+    const clockVisible = transport !== 'PAUSE' || reduced.matches || Math.floor(now/430)%2 === 0;
+    const key = [track,elapsed,transport,clockVisible,voltage,state.volume,state.mode,state.red,state.ice,...meters].join('/');
     if (key === previous) return;
     previous = key;
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    const cyan = '#70dff7';
+    const cyan = '#48d8ef';
     const coolDim = '#38354a';
     const ghost = '#38234275';
     const warm = '#ee734c';
-    const shades = {ghost:true, scaleX:.71, glow:5};
-    matrixText(ctx,'CD–'+track,85,78,10.3,cyan,'left',shades);
-    matrixText(ctx,'P-TIME',555,91,6.8,'#86d5ef','left',{scaleX:.80,glow:2});
-    const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed : '    ';
+    const shades = {ghost:true, scaleX:1.02, glow:4};
+    matrixText(ctx,'CD –'+track,85,78,10.3,cyan,'left',shades);
+    ctx.strokeStyle = '#56c0d4';
+    ctx.lineWidth = 2.7;
+    ctx.beginPath();
+    ctx.roundRect(578,76,244,68,5);
+    ctx.stroke();
+    matrixText(ctx,voltage?'LEVEL':'P-TIME',700,83,7.9,'#65cde7','center',{scaleX:.81,glow:2});
+    const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed.replace(':',' : ') : '      ';
     matrixText(ctx,timer,1310,77,10.7,'#87dffb','right',shades);
 
-    bar(117,173,1166,1,'#4384af38');
-    bar(118,177,207,2,'#79c9f377');
-    bar(1065,177,218,2,'#832a4297');
-    letters('SPECTRUM',119,205,17,'#79ccea');
-    letters('DIGITAL',269,205,13,'#4ab883');
+    bar(73,168,1254,2,'#72328c80');
+    bar(73,172,1254,1,'#5085b548');
     const mode = state.mode || presets[0];
-    letters(mode,700,206,20,'#619ace','center',3);
+    const options = ['WAVE','CURTAIN','HEART','SWING','PLASMA'];
+    for (let i=0; i<options.length; i++) {
+      const x = 364+i*154;
+      const selected = presets[i] === mode;
+      letters(options[i],x,196,15,selected ? '#fa9480' : '#724171','center',1);
+      for (let j=0; j<5; j++) {
+        bar(x-26+j*11,211,8,2.2,selected ? '#bb555c' : '#4f368a');
+      }
+    }
+    letters('SPECTRUM',91,193,17,'#77addf');
+    letters('PCM',92,214,14,'#4db4a5');
     ['PLAY','PAUSE','STOP'].forEach((tag,i) => {
-      letters(tag,1055+i*91,205,15,tag === transport ? cyan : ghost,'left');
+      letters(tag,1170+i*77,197,15,tag === transport ? cyan : ghost,'left');
     });
     const warmOn = state.red !== 6;
     const coolOn = state.ice !== 6;
-    letters('RED',79,261,15,warmOn ? warm : coolDim,'center');
-    letters('WHT',1320,261,15,coolOn ? '#76caf3' : coolDim,'center');
-    for (let i=0; i<11; i++) {
-      const y = 574-i*26;
-      const long = i === 0 || i === 5 || i === 10;
-      const tone = i > 7 ? '#a34c56' : i > 4 ? '#5269a4' : '#4b849e';
-      bar(88-(long?12:7),y,long?12:7,long?2:1,tone);
-      bar(1310,y,long?12:7,long?2:1,tone);
-      if (long) {
-        const level = ['−36','−18','0'][i/5];
-        letters(level,67,y,11,'#766f91','right',0);
-        letters(level,1333,y,11,'#766f91','left',0);
+    letters('RED',47,253,16,warmOn ? warm : coolDim,'center');
+    letters('WHT',1352,253,16,coolOn ? '#76caf3' : coolDim,'center');
+    letters('LOW',48,282,12,'#807aa2','center',0);
+    letters('HIGH',1352,282,12,'#807aa2','center',0);
+    for (let side=0; side<2; side++) {
+      const x=side ? 1337 : 31;
+      for (let i=0; i<11; i++) {
+        const y = 554-i*22;
+        const tone = i > 7 ? '#f66755' : i > 4 ? '#6494f4' : '#57d4d9';
+        bar(x,y,31,6,i<meters[side] ? tone : i>7?'#6d2a58':'#473175');
+        bar(side?x-8:x+37,y+2,4,1,'#71639b');
       }
+      const id=side ? state.ice : state.red;
+      letters(id === 6 ? 'OFF' : id ? String(id) : 'AUTO',
+        x+15,589,14,side ? '#68b9d5' : '#c76f6f','center',1);
     }
     for (let i=0; i<bands.length; i++) {
-      const x = 132+i*(1136/(bands.length-1));
+      const [hz,label]=bands[i];
+      const x = 69+Math.log(hz/40)/Math.log(400)*1262;
       bar(x-1,630,2,7,'#71addc');
-      letters(bands[i],x,652,16,'#72bbd6','center');
+      letters(label,x,652,16,'#72bbd6','center');
     }
     for (let i=1; i<21; i++) {
-      const x = 132+i*1136/21;
+      const x = 69+i*1262/21;
       bar(x,631,1,3,'#5682a17f');
     }
     texture.needsUpdate = true;
@@ -173,6 +210,7 @@ export function makeTube() {
     },
     update,
     setRoom(value) { board.material.uniforms.room.value=value; },
+    setInk(value) { ink.material.uniforms.glow.value=value; },
     dispose() { texture.dispose(); }
   };
 }

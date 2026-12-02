@@ -367,7 +367,7 @@ export function createDeck(stage, pixels) {
   const phosphorSpill = new PointLight(0x3445ff,3,22,2);
   phosphorSpill.position.set(-1.5,37.1,9.9);
   root.add(tube.board, tube.ink, lensCover, phosphorSpill);
-  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 96, 34.5, true);
+  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 103.4, 35.1, true);
   phosphor.position.set(-1.5,50.68,6.03);
   phosphor.renderOrder=2;
   root.add(phosphor);
@@ -381,6 +381,8 @@ export function createDeck(stage, pixels) {
   hinge.add(door);
   door.add(...doorMeshes);
   let aperture=0, open=false;
+  const gains=[1,.64,.35,.17];
+  let analyzerGain=0, inkGain=0;
 
   let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=false, changed=true;
   let macro=true, viewYaw=.015, viewTilt=.047, zoom=1;
@@ -389,6 +391,8 @@ export function createDeck(stage, pixels) {
   function activeView() {
     camera.layers.set(macro?1:0);
     scene.background=macro ? screenBackground : room;
+    lensCover.material.uniforms.closeup.value=Number(macro);
+    optics.setCloseup(macro);
     document.body.classList.toggle('screen-view',macro);
     stage.setAttribute('aria-label',macro?'Fluorescent playback display':'Interactive three-dimensional receiver');
     changed=true;
@@ -479,6 +483,10 @@ export function createDeck(stage, pixels) {
     toggleView() {
       front=!front; yaw=front?0:.106; tilt=front?.018:.116; changed=true;
       return front;
+    },
+    dim(readout) {
+      if (readout) tube.setInk(gains[inkGain=(inkGain+1)%gains.length]);
+      else phosphor.material.uniforms.brightness.value=gains[analyzerGain=(analyzerGain+1)%gains.length];
     },
     toggleLighting() {
       night = !night;
