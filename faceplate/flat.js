@@ -1,4 +1,4 @@
-import { gridSurface, paintSpectrum } from './scope.js';
+import { createFlatSpectrum } from './scope.js';
 import { makeReadout, tubeSurface } from './tube.js';
 
 const {width,height} = tubeSurface;
@@ -30,6 +30,7 @@ function paintGlass(ctx, night) {
 
 export function makeFlatDisplay(stage, pixels) {
   const readout=makeReadout();
+  const paintSpectrum=createFlatSpectrum();
   const canvas=document.createElement('canvas');
   const ctx=canvas.getContext('2d',{alpha:false});
   stage.querySelectorAll(':scope > canvas').forEach(item=>item.remove());
@@ -61,9 +62,8 @@ export function makeFlatDisplay(stage, pixels) {
       const scale=Math.min(canvas.width/117,canvas.height/61);
       ctx.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2);
       paintGlass(ctx,lighting.night);
-      paintSpectrum(ctx,pixels,-gridSurface.width/2,-gridSurface.offsetY-gridSurface.height/2,
-        gridSurface.width,gridSurface.height,lighting.analyzer,lighting.night);
-      ctx.globalAlpha=Math.sqrt(lighting.ink);
+      paintSpectrum(ctx,pixels,lighting.analyzer,lighting.night);
+      ctx.globalAlpha=Math.min(1,Math.sqrt(lighting.ink*(lighting.night ? 1.70 : 1)));
       ctx.drawImage(readout.canvas,-width/2,-height/2,width,height);
       ctx.globalAlpha=1;
     },

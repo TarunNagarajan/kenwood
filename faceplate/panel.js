@@ -200,8 +200,7 @@ function animate(now) {
   deck?.set({
     track: String(index + 1).padStart(2, '0'), clock: format(scope.input.position),
     active: scope.input.active, ended: scope.input.ended, volume: scope.input.volume,
-    levels: scope.drive.bands,
-    mode: theme, red, ice
+    levels: scope.drive.bands
   });
   const bothScanning=red===RED_PATTERNS+1 && ice===WHITE_PATTERNS+1;
   const pairedSince=Math.max(redChanged,iceChanged);

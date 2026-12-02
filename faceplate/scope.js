@@ -3,7 +3,7 @@ import {
 } from './vendor/renderer.js';
 import { LANES, ROWS, PhosphorDrive } from './drive.js';
 
-export const gridSurface = {width: 103.4, height: 35.1, offsetY: -7.12};
+export const gridSurface = {width: 103.4, height: 32.85, offsetY: -6.40};
 
 const fragment = `
   uniform sampler2D cells;
@@ -22,6 +22,14 @@ const fragment = `
     return 1. - smoothstep(-edge,edge,d);
   }
 
+  float foldedEnd(vec2 p, float halfWidth, float height, float side, float reach, float drop) {
+    float along = p.x*side-halfWidth;
+    float u = clamp(along/max(.001,reach),0.,1.);
+    float edge = max(max(-along,along-reach),abs(p.y+drop*u)-height);
+    float aa = clamp(fwidth(edge)*.58,.008,.095);
+    return (1.-smoothstep(-aa,aa,edge))*smoothstep(.003,.04,reach);
+  }
+
   float gaussian(vec2 offset,vec2 spread) {
     return exp(-dot(offset*spread,offset*spread));
   }
@@ -29,7 +37,7 @@ const fragment = `
   void main() {
     float y=(uvScreen.y-.035)/.928;
     float depth=clamp(y,0.,1.);
-    float span=mix(.973,.826,depth);
+    float span=mix(.981,.803,depth);
     float warp=depth * (.885+.115*depth);
     vec2 grid=vec2(((uvScreen.x-.5)/span+.5)*geometry.x,
                    (warp+min(0.,y)+max(0.,y-1.))*geometry.y);
@@ -44,20 +52,29 @@ const fragment = `
     vec2 level=texture2D(cells,(index+.5)/geometry).rg*inside;
     vec2 cool=local-vec2(-.011,-.196);
     vec2 warm=local-vec2(.021,.196);
-    float lean=clamp((index.x-8.5)*.024,-.2,.2)*(.48+.52*depth);
-    cool.y+=cool.x*lean;
-    warm.y+=warm.x*lean;
-    float width=.325-.015*depth;
-    float coolPad=padShape(cool,vec2(width,.161),.066,pixel);
-    float warmPad=padShape(warm,vec2(width*.985,.157),.074,pixel);
+    // Kenwood's pattern drawings show a horizontal tread and a short inward
+    // facet on each electrode. The facet changes handedness across the centre.
+    float lane=(index.x+.5)*2./geometry.x-1.;
+    float side=lane<0.?1.:-1.;
+    float reach=abs(lane)*(.158-.018*depth);
+    float drop=abs(lane)*.32;
+    float width=.323-.44*reach-.016*depth;
+    cool.x+=side*.41*reach;
+    warm.x+=side*.41*reach;
+    float coolFace=padShape(cool,vec2(width,.161),.028,pixel);
+    float warmFace=padShape(warm,vec2(width*.985,.157),.035,pixel);
+    float coolEnd=foldedEnd(cool,width,.157,side,reach,drop);
+    float warmEnd=foldedEnd(warm,width*.985,.153,side,reach,drop);
+    float coolPad=max(coolFace,coolEnd);
+    float warmPad=max(warmFace,warmEnd);
     float gain=.91+.13*fract(sin(dot(index,vec2(31.44,77.19)))*43758.5453);
     // The coating has a sloping border. Its brightest part lies just inside
     // the pad, with a slight horizontal variation anchored to the electrode.
     float coolCrown=gaussian(cool-vec2(-.025,.013),vec2(2.65,5.0));
     float warmCrown=gaussian(warm-vec2(-.025,.013),vec2(2.65,5.0));
     float tooth=1.+.025*cos(local.x*22.+index.x*2.1)*cos(local.y*11.+index.y);
-    float coolCore=coolPad*level.r;
-    float warmCore=warmPad*level.g;
+    float coolCore=max(coolFace,.54*coolEnd)*level.r;
+    float warmCore=max(warmFace,.58*warmEnd)*level.g;
     vec3 core = (coolLight*coolCore*(.63+.49*coolCrown) +
                  warmLight*warmCore*(.62+.50*warmCrown))*gain*tooth*brightness;
     vec3 nearGlow=(coolLight*level.r*gaussian(cool,vec2(3.25,5.8))+
@@ -113,28 +130,82 @@ export function createPhosphor(pixels) {
   return { mesh, texture };
 }
 
-export function paintSpectrum(ctx, pixels, x, y, w, h, gain, night) {
-  const colors = ['87,196,255','254,72,116'];
-  for (let row=0; row<ROWS; row++) {
-    const v = (row+.5)/ROWS;
-    const depth = (Math.sqrt(.885*.885+.46*v)-.885)/.23;
-    const span = w*(.973-.147*depth);
-    const pitch = span/LANES, height = h*.0117;
-    const centerY = y+h*(.965-.928*depth);
-    for (let lane=0; lane<LANES; lane++) {
-      const cell = 4*(row*LANES+lane);
-      const left = x+w/2+(lane-LANES/2+.178)*pitch;
-      for (let layer=0; layer<2; layer++) {
-        const top = centerY+(layer===0?.22:-1.28)*height;
-        ctx.fillStyle = layer===0 ? (night?'#05070c':'#27203f') : (night?'#0c0609':'#351631');
-        ctx.fillRect(left,top,pitch*.644,height);
-        const intensity = pixels[cell+layer]/255*gain;
-        if (intensity <= .006) continue;
-        ctx.fillStyle = `rgba(${colors[layer]},${intensity})`;
-        ctx.fillRect(left,top,pitch*.644,height);
-      }
+// Cache a small emission image per lane and colour. Its transparent surround
+// lets the glow add to neighbouring cells without blurring the sharp face.
+function flatElectrode(lane, warm, gain) {
+  const canvas=document.createElement('canvas');
+  canvas.width=88; canvas.height=56;
+  const ctx=canvas.getContext('2d'), bitmap=ctx.createImageData(canvas.width,canvas.height);
+  const position=(lane+.5)*2/LANES-1;
+  const reach=Math.abs(position)*.15, drop=Math.abs(position)*.32;
+  const side=position<0 ? 1 : -1;
+  const width=.315-.44*reach;
+  const rgb=warm ? [1.56,.070,.075] : [.12,.70,1.19];
+  function encode(v) {
+    const over=Math.max(0,v-.46);
+    const light=Math.min(.46,v)+.54*over/(.54+over);
+    return 255*(light<=.0031308 ? light*12.92 : 1.055*light**(1/2.4)-.055);
+  }
+  for(let y=0;y<canvas.height;y++) for(let x=0;x<canvas.width;x++) {
+    const u=((x+.5)/canvas.width-.5)*1.58+side*.41*reach;
+    const v=((y+.5)/canvas.height-.5)*1.84;
+    const edge=Math.max(Math.abs(u)-width,Math.abs(v)-.16);
+    const head=Math.max(0,Math.min(1,.5-edge*40));
+    const at=side*u-width;
+    const endY=drop*Math.max(0,Math.min(1,at/Math.max(.001,reach)));
+    const endEdge=Math.max(-at,at-reach,Math.abs(v-endY)-.157);
+    const end=Math.max(0,Math.min(1,.5-endEdge*39));
+    const crown=Math.exp(-(((u+.025)*2.65)**2+((v+.013)*5)**2));
+    const pore=1+.025*Math.cos(u*22+lane*2.1)*Math.cos(v*11);
+    const core=Math.max(head,end*.55)*(.63+.49*crown)*pore;
+    const halo=.14*Math.exp(-((u*3.25)**2+(v*5.8)**2))+.022*Math.exp(-((u*1.15)**2+(v*1.38)**2));
+    const radiance=(core+halo)*gain;
+    const offset=(y*canvas.width+x)*4;
+    const values=rgb.map(c=>encode(c*radiance));
+    const alpha=Math.max(...values);
+    if(alpha<1) continue;
+    for(let channel=0;channel<3;channel++) bitmap.data[offset+channel]=255*values[channel]/alpha;
+    bitmap.data[offset+3]=alpha;
+  }
+  ctx.putImageData(bitmap,0,0);
+  return canvas;
+}
+
+export function createFlatSpectrum() {
+  const pads=[], masks=[new Path2D(), new Path2D()];
+  const {width:w,height:h,offsetY}=gridSurface;
+  for(let row=0;row<ROWS;row++) {
+    const depth=(Math.sqrt(.885**2+.46*(row+.5)/ROWS)-.885)/.23;
+    const pitch=w*(.981-.178*depth)/LANES;
+    const step=h*.928/(ROWS*(.885+.23*depth));
+    const cy=-offsetY+h*(.465-.928*depth);
+    for(let lane=0;lane<LANES;lane++) for(let color=0;color<2;color++) {
+      const cx=(lane+.5-LANES/2+(color?.021:-.011))*pitch;
+      const y=cy+(color?-.196:.196)*step;
+      masks[color].roundRect(cx-.31*pitch,y-.16*step,.62*pitch,.32*step,.035*step);
+      pads.push({x:cx-.79*pitch,y:y-.92*step,w:pitch*1.58,h:step*1.84,
+                 channel:lane*2+color,index:4*(row*LANES+lane)+color});
     }
   }
+  let lastGain=-1, sprites=[];
+  return function paint(ctx,pixels,gain,night) {
+    const exposure=gain*(night ? 1.43 : 1.76);
+    if(exposure!==lastGain) {
+      sprites=Array.from({length:LANES*2},(_,i)=>flatElectrode(i>>1,i%2,exposure));
+      lastGain=exposure;
+    }
+    ctx.fillStyle=night?'#080911':'#27203f'; ctx.fill(masks[0]);
+    ctx.fillStyle=night?'#10090e':'#351631'; ctx.fill(masks[1]);
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+    for(const pad of pads) {
+      const drive=pixels[pad.index]/255;
+      if(!drive) continue;
+      ctx.globalAlpha=drive**.53;
+      ctx.drawImage(sprites[pad.channel],pad.x,pad.y,pad.w,pad.h);
+    }
+    ctx.restore();
+  };
 }
 
 export class Scope {
