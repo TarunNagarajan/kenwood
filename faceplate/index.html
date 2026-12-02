@@ -10,6 +10,28 @@
   <script type="module" src="/panel.js"></script>
 </head>
 <body class="physical screen-view dark-cabin">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none">
+  <defs>
+    <filter id="cab-light" color-interpolation-filters="linearRGB">
+      <feComponentTransfer result="core">
+        <feFuncR type="linear" slope=".73" intercept="-.0025"/>
+        <feFuncG type="linear" slope=".98" intercept="-.0025"/>
+        <feFuncB type="linear" slope=".72" intercept="-.0025"/>
+      </feComponentTransfer>
+      <feGaussianBlur stdDeviation="2.2"/>
+      <feComposite in2="core" operator="arithmetic" k2=".09" k3=".91"/>
+    </filter>
+    <filter id="rural-light" color-interpolation-filters="linearRGB">
+      <feComponentTransfer result="core">
+        <feFuncR type="linear" slope=".42" intercept="-.0035"/>
+        <feFuncG type="linear" slope=".64" intercept="-.0035"/>
+        <feFuncB type="linear" slope=".52" intercept="-.0035"/>
+      </feComponentTransfer>
+      <feGaussianBlur stdDeviation="3.5"/>
+      <feComposite in2="core" operator="arithmetic" k2=".14" k3=".86"/>
+    </filter>
+  </defs>
+</svg>
 <main>
   <div id="stage" class="stage" tabindex="-1" aria-label="Interactive three-dimensional Kenwood DPX-990MD">
     <div class="hit-layer"></div>
@@ -94,6 +116,7 @@
     <div class="view-controls">
       <button id="display-view" data-command="screen" title="Switch between screen and receiver (F2)">Receiver view</button>
       <button id="lighting" data-command="light" title="Change the room lighting (N)">Bench lighting</button>
+      <button id="night-look" data-command="night-look" title="Cycle the night screen preset (G)">Cabin</button>
       <button id="angle" data-command="angle" title="Drag the case to inspect it">Front view</button>
     </div>
   </div>

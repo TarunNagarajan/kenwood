@@ -8,7 +8,7 @@ The [editable Blender reference](reference/Crosslight.blend) contains the comple
 
 ## Run
 
-Open the Windows executable or run `cargo run --release --locked`. The app opens on the glass at the headlight-on setting. Press **F11** for fullscreen. **N** switches to bench lighting. **D** steps the analyzer brightness down and **Shift+D** steps the characters down. Each control wraps from step 1 to 13. Changing a preset or color pattern briefly shows its name on the glass before the track and clock return. The two lighting modes remember their own levels while the player is open. Drag the screen to change the viewing angle and scroll to zoom.
+Open the Windows executable or run `cargo run --release --locked`. The app opens on the glass at the headlight-on setting. Press **F11** for fullscreen. In night screen view, **G** or the preset button cycles Cabin, Unlit road and Reference. Cabin brings the cool strokes toward aqua and lets unlit glass recede. Unlit road reduces the red bank and overall light further. Reference shows the original optical rendering. The player remembers your choice. **N** switches to bench lighting. **D** steps the analyzer brightness down and **Shift+D** steps the characters down. Each control wraps from step 1 to 13. Changing a preset or color pattern briefly shows its name on the glass before the track and clock return. The two lighting modes remember their own levels while the player is open. Drag the screen to change the viewing angle and scroll to zoom.
 
 Drop audio files or an album folder onto the window, or use **Open**. The desktop view uses Microsoft Edge WebView2 and includes the renderer and three synthesized demo tracks. **F2** switches to the receiver view, which also has a hinged media door and load controls.
 

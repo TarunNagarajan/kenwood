@@ -14,6 +14,18 @@ const iceNames = layerNames('White',WHITE_PATTERNS);
 // The receiver remembers separate character and analyzer settings for headlights on/off.
 const dimmers = { night: {ink:4, analyzer:4}, bench: {ink:13, analyzer:13} };
 let night = true;
+const nightLooks = ['Cabin', 'Unlit road', 'Reference'];
+let nightLook = nightLooks[0];
+try {
+  const saved = localStorage.getItem('night-look');
+  if (nightLooks.includes(saved)) nightLook = saved;
+} catch { /* Storage can be unavailable in a restricted web view. */ }
+function showNightLook() {
+  document.body.dataset.nightLook = nightLook;
+  $('night-look').textContent = nightLook;
+  $('night-look').setAttribute('aria-label', 'Night preset: ' + nightLook + '. Cycle preset (G)');
+}
+showNightLook();
 let deck;
 const stage = $('stage');
 function applyLighting(renderer) {
@@ -105,6 +117,13 @@ function command(name) {
     case 'door': deck?.toggleDoor?.(); break;
     case 'screen': if (deck) setText('display-view',deck.toggleScreen() ? 'Receiver view' : 'Screen view'); break;
     case 'light': night = !night; applyLighting(deck); break;
+    case 'night-look':
+      if (night && document.body.classList.contains('screen-view')) {
+        nightLook = nightLooks[(nightLooks.indexOf(nightLook) + 1) % nightLooks.length];
+        showNightLook();
+        try { localStorage.setItem('night-look', nightLook); } catch { /* Session choice still applies. */ }
+      }
+      break;
     case 'angle': setText('angle', deck?.toggleView?.() ? 'Studio view' : 'Front view'); break;
     default: post(name);
   }
@@ -186,7 +205,7 @@ document.addEventListener('keydown', (event) => {
   const action = {
     F2: 'screen', ' ': 'pause', ArrowLeft: 'previous', ArrowRight: 'next',
     ArrowUp: 'louder', ArrowDown: 'quieter', '[': 'back', ']': 'forward',
-    v: 'mode', o: 'door', n: 'light', r: 'red', w: 'ice', l: 'queue'
+    v: 'mode', o: 'door', n: 'light', g: 'night-look', r: 'red', w: 'ice', l: 'queue'
   }[key.length === 1 ? key.toLowerCase() : key];
   if (action) {
     event.preventDefault();
