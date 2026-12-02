@@ -1,7 +1,9 @@
 import { CanvasTexture, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace } from './vendor/renderer.js';
 import { emissiveInk, matrixText } from './optics.js';
 
-const width = 108, height = 52.8;
+export const DIM_LEVELS = [1,.64,.35,.17];
+export const tubeSurface = {width: 108, height: 52.8};
+const {width,height} = tubeSurface;
 const middle = [-1.5, 57.8];
 
 function substrate() {
@@ -79,19 +81,65 @@ function substrate() {
   return mesh;
 }
 
-export function makeTube() {
-  const board = substrate();
+function faceGlass() {
+  const mesh = new Mesh(new PlaneGeometry(width+3.25,height+3.25),new ShaderMaterial({
+    uniforms: {room:{value:.68}, activity:{value:0}},
+    vertexShader: `
+      varying vec2 surface;
+      varying vec3 ray;
+      void main() {
+        surface = uv;
+        vec4 world = modelMatrix * vec4(position,1.);
+        ray = cameraPosition-world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: `
+      uniform float room;
+      uniform float activity;
+      varying vec2 surface;
+      varying vec3 ray;
+
+      float seal(vec2 p) {
+        vec2 q=abs(p)-vec2(.478,.455)+.043;
+        return length(max(q,0.))+min(max(q.x,q.y),0.)-.043;
+      }
+      void main() {
+        vec3 sight=normalize(ray);
+        vec2 p=surface-.5;
+        float shoulder=seal(p);
+        if (shoulder>.016) discard;
+        vec2 refraction=sight.xy*.014;
+        float backBead=exp(-abs(seal(p+refraction)+.007)*296.);
+        float frontBead=exp(-abs(shoulder)*225.);
+        float amber=pow(clamp(.52+.64*p.x-.43*p.y,0.,1.),3.);
+        float grazing=pow(1.-abs(sight.z),5.);
+        float bevel=frontBead*(.36+.86*pow(clamp(.48+p.y,0.,1.),3.));
+        float deposit=sin(p.x*360.+.74*sin(p.x*17.+p.y*27.));
+        deposit *= (1.-smoothstep(.001,.015,fwidth(p.x)));
+        float rimGlare=(bevel+backBead*.44)*(1.+deposit*.095);
+        vec3 edge=mix(vec3(.14,.067,.26), vec3(.18,.092,.136),amber);
+        float blackSeal=exp(-abs(shoulder+.016)*223.);
+        vec3 radiance=edge*rimGlare*(room+.35*grazing);
+        radiance+=vec3(.027,.036,.092)*activity*backBead;
+        float alpha=clamp(.019 + blackSeal*.18 + rimGlare*.31 + grazing*.22,0.,.5);
+        gl_FragColor=vec4(radiance,alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent:true, depthWrite:false
+  }));
+  mesh.position.set(...middle,6.45);
+  mesh.renderOrder=4;
+  return mesh;
+}
+
+export function makeReadout() {
   const canvas = document.createElement('canvas');
   canvas.width = 1400;
   canvas.height = 684;
   const ctx = canvas.getContext('2d');
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  const ink = new Mesh(new PlaneGeometry(width,height), emissiveInk(texture));
-  ink.position.set(...middle, 6.14);
-  ink.renderOrder = 3;
-
   const bands = [[40,'40'],[80,'80'],[160,'160'],[315,'315'],[630,'630'],
     [1250,'1.25k'],[2500,'2.5k'],[5000,'5k'],[10000,'10k'],[16000,'16k']];
   const presets = [
@@ -116,8 +164,7 @@ export function makeTube() {
     ctx.fillStyle = color;
     ctx.fillRect(x,y,w,h);
   }
-  function update(intensity) {
-    board.material.uniforms.driveLight.value = intensity;
+  function update() {
     const now=performance.now();
     const voltage = now < state.volumeUntil;
     if (now >= meterAt) {
@@ -135,7 +182,7 @@ export function makeTube() {
     const track = state.track || '01';
     const clockVisible = transport !== 'PAUSE' || reduced.matches || Math.floor(now/430)%2 === 0;
     const key = [track,elapsed,transport,clockVisible,voltage,state.volume,state.mode,state.red,state.ice,...meters].join('/');
-    if (key === previous) return;
+    if (key === previous) return false;
     previous = key;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     const cyan = '#48d8ef';
@@ -143,7 +190,9 @@ export function makeTube() {
     const ghost = '#38234275';
     const warm = '#ee734c';
     const shades = {ghost:true, scaleX:1.02, glow:4};
-    matrixText(ctx,'CD –'+track,85,78,10.3,cyan,'left',shades);
+    const trackText = 'CD  –'+track;
+    const trackPitch = Math.min(10.3,452/((trackText.length*6-1)*shades.scaleX));
+    matrixText(ctx,trackText,85,78,trackPitch,cyan,'left',shades);
     ctx.strokeStyle = '#56c0d4';
     ctx.lineWidth = 2.7;
     ctx.beginPath();
@@ -151,19 +200,29 @@ export function makeTube() {
     ctx.stroke();
     matrixText(ctx,voltage?'LEVEL':'P-TIME',700,83,7.9,'#65cde7','center',{scaleX:.81,glow:2});
     const timer = voltage ? 'VOL-'+state.volume : clockVisible ? elapsed.replace(':',' : ') : '      ';
-    matrixText(ctx,timer,1310,77,10.7,'#87dffb','right',shades);
+    const clockShades = {...shades,scaleX:.79};
+    const clockPitch = Math.min(10.7,432/((timer.length*6-1)*clockShades.scaleX));
+    matrixText(ctx,timer,1310,77,clockPitch,'#87dffb','right',clockShades);
 
     bar(73,168,1254,2,'#72328c80');
     bar(73,172,1254,1,'#5085b548');
     const mode = state.mode || presets[0];
-    const options = ['WAVE','CURTAIN','HEART','SWING','PLASMA'];
+    const options = [
+      ['WAVE',[1,2,4,4,2,1,2]],
+      ['CURTAIN',[4,4,3,3,2,3,4]],
+      ['HEART',[2,4,3,1,3,4,2]],
+      ['SWING',[1,3,4,2,1,3,4]],
+      ['PLASMA',[3,2,3,1,4,3,2]]
+    ];
     for (let i=0; i<options.length; i++) {
+      const [name,pattern] = options[i];
       const x = 364+i*154;
       const selected = presets[i] === mode;
-      letters(options[i],x,196,15,selected ? '#fa9480' : '#724171','center',1);
-      for (let j=0; j<5; j++) {
-        bar(x-26+j*11,211,8,2.2,selected ? '#bb555c' : '#4f368a');
-      }
+      letters(name,x,194,14,selected ? '#fa9480' : '#784676','center',1);
+      pattern.forEach((pad,j)=>{
+        bar(x-28+j*8.1,217-pad*2.7,5.8,2.2,selected ? '#c96069' : '#54398c');
+        if (pad>1) bar(x-28+j*8.1,218,5.8,1.7,selected ? '#475d9b' : '#442c66');
+      });
     }
     letters('SPECTRUM',91,193,17,'#77addf');
     letters('PCM',92,214,14,'#4db4a5');
@@ -198,18 +257,41 @@ export function makeTube() {
       const x = 69+i*1262/21;
       bar(x,631,1,3,'#5682a17f');
     }
-    texture.needsUpdate = true;
+    return true;
   }
 
   return {
-    board, ink,
+    canvas, update,
     set(next) {
       const volumeUntil = state.volume !== undefined && state.volume !== next.volume
         ? performance.now()+1450 : state.volumeUntil;
       state = {...next,volumeUntil};
+    }
+  };
+}
+
+export function makeTube() {
+  const board = substrate();
+  const envelope = faceGlass();
+  const readout = makeReadout();
+  const texture = new CanvasTexture(readout.canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 8;
+  const ink = new Mesh(new PlaneGeometry(width,height), emissiveInk(texture));
+  ink.position.set(...middle, 6.14);
+  ink.renderOrder = 3;
+  return {
+    board, ink, envelope,
+    set: readout.set,
+    update(intensity) {
+      board.material.uniforms.driveLight.value = intensity;
+      envelope.material.uniforms.activity.value = intensity;
+      if (readout.update()) texture.needsUpdate = true;
     },
-    update,
-    setRoom(value) { board.material.uniforms.room.value=value; },
+    setRoom(value) {
+      board.material.uniforms.room.value=value;
+      envelope.material.uniforms.room.value=value;
+    },
     setInk(value) { ink.material.uniforms.glow.value=value; },
     dispose() { texture.dispose(); }
   };

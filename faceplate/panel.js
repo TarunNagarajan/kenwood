@@ -1,11 +1,16 @@
 import { createDeck } from './deck.js';
+import { makeFlatDisplay } from './flat.js';
 import { Scope } from './scope.js';
 
 const $ = (id) => document.getElementById(id);
 const presets = ['Cross Wave', 'Red Curtain', 'Heart Attack', 'Cyber Swing', 'Plasma', 'Scan'];
 const layerNames = ['Follow preset', ...presets.slice(0, -1), 'Off'];
 let deck;
-const scope = new Scope($('scope'), (pixels) => deck = createDeck($('stage'), pixels));
+const stage = $('stage');
+const scope = new Scope(
+  (pixels) => deck = createDeck(stage, pixels),
+  (pixels) => deck = makeFlatDisplay(stage, pixels)
+);
 let mode = 0, red = 0, ice = 0, scanStart = 0, previous = 0, motionTime = 0;
 let grabbing = false, index = -1;
 const play = $('play');
@@ -45,15 +50,18 @@ function command(name) {
     case 'mode': selectMode((mode + 1) % presets.length); break;
     case 'red': case 'ice': cycleLayer(name); break;
     case 'queue': toggleQueue(); break;
-    case 'door': deck?.toggleDoor(); break;
+    case 'door': deck?.toggleDoor?.(); break;
     case 'screen': if (deck) setText('display-view',deck.toggleScreen() ? 'Receiver view' : 'Screen view'); break;
     case 'light': setText('lighting', deck?.toggleLighting() ? 'Bench lighting' : 'Night lighting'); break;
-    case 'angle': setText('angle', deck?.toggleView() ? 'Studio view' : 'Front view'); break;
+    case 'angle': setText('angle', deck?.toggleView?.() ? 'Studio view' : 'Front view'); break;
     default: post(name);
   }
 }
 
-window.receiverFullscreen = (enabled) => document.body.classList.toggle('fullscreen',enabled);
+window.receiverFullscreen = (enabled) => {
+  document.body.classList.toggle('fullscreen',enabled);
+  if (enabled && document.body.classList.contains('screen-view')) stage.focus({preventScroll:true});
+};
 window.receiverQueue = (tracks) => {
   $('tracks').replaceChildren(...tracks.map((title, i) => {
     const item = document.createElement('li');
@@ -144,7 +152,7 @@ function animate(now) {
   deck?.set({
     track: String(index + 1).padStart(2, '0'), clock: format(scope.input.position),
     active: scope.input.active, ended: scope.input.ended, volume: scope.input.volume,
-    levels: scope.input.levels,
+    levels: scope.drive.bands,
     mode: presets[theme].toUpperCase(), red, ice
   });
   scope.draw(motionTime, dt, theme, red, ice);

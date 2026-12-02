@@ -1,12 +1,14 @@
 # Kenwood Crosslight Receiver
 
-A Windows music player modeled after the Kenwood DPX-990MD. The Three.js receiver has stamped metal panels, molded controls, a hinged media door, and a curved smoked lens. The phosphor display and peak traces move with the music. Photographed studio lighting and surface maps give the bench scene its reflections and shadows.
+A Windows music player with a close-up of the Kenwood DPX-990MD fluorescent display. Independent red and cyan layers move with the audio behind a smoked glass envelope, alongside the dot-matrix track number and clock.
 
-![Three.js render of the DPX-990MD faceplate](docs/crosslight.png)
+![Kenwood Crosslight screen displaying the built-in demo](docs/crosslight-screen.png)
 
 ## Run
 
-On Windows, open the executable or run `cargo run --release --locked`. The desktop view uses Microsoft Edge WebView2. It includes its renderer and the three synthesized demo tracks, so it can run offline. Drop files or an album folder on the receiver, click **SRC** to open audio files, or press **O** to tilt the faceplate and use the exposed load controls. Drag the chassis to inspect it, scroll to zoom, or select **Front view** for a straight-on view.
+Open the Windows executable or run `cargo run --release --locked`. The app starts in the screen view. Press **F11** for fullscreen, **D** to dim the spectrum, or **Shift+D** to dim the readout. Drag the screen to change the viewing angle and scroll to zoom.
+
+Drop audio files or an album folder onto the window, or use **Open**. The desktop view uses Microsoft Edge WebView2 and includes the renderer and three synthesized demo tracks. **F2** switches to the receiver view, which also has a hinged media door and load controls.
 
 You can also pass files or directories directly.
 
@@ -26,7 +28,9 @@ File arguments keep their order. Directories expand recursively in filename orde
 | V | Cycle display presets |
 | 1–6 | Select a display preset or scan |
 | R / W | Cycle the red / ice layer independently |
-| O | Tilt the media door |
+| D / Shift+D | Cycle spectrum / readout brightness |
+| F2 | Switch screen / receiver view |
+| O | Tilt the media door in receiver view |
 | N | Switch between bench and night lighting |
 | F11 | Toggle fullscreen |
 | Ctrl+O | Open files |
@@ -36,6 +40,6 @@ The terminal view supports Space, arrows, `[`, `]`, and V. Q, Esc, or Ctrl+C exi
 
 ## Inside the receiver
 
-Rust owns the file library, playback, seek, and spectrum analysis. A bounded PCM queue feeds a 4096-point Hann-windowed FFT with 75% overlap. The analyzer retains stereo energy and maps it into 32 logarithmic bands with time based attack, decay, and peak hold. The desktop display maps the bands into two independent layers on a perspective grid.
+Rust owns the file library, playback, seek, and spectrum analysis. A bounded PCM queue feeds a 4096-point Hann-windowed FFT with 75% overlap. The analyzer retains stereo energy and maps it into 32 logarithmic bands with time based attack, decay, and peak hold. The display projects the bands onto an 18-lane perspective grid. A shared driver feeds the separate colors in both the WebGL and Canvas renderers.
 
 The [reference and renderer notes](docs/crosslight.md) identify the operating clips, what was observed, and how the embedded Three.js bundle is built.

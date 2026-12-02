@@ -9,7 +9,10 @@ export function coatedCover(contour) {
     return 6.98 - .52 * Math.min(1.5,edge);
   }, {columns:64, rows:48});
   const material = new ShaderMaterial({
-    uniforms: { roomLight: { value: 1 }, closeup: { value: 0 } },
+    uniforms: {
+      roomLight: { value: 1 }, closeup: { value: 0 },
+      reflection: { value: null }, photoReady: { value: false }
+    },
     vertexShader: `
       varying vec3 positionWorld;
       varying vec3 normalWorld;
@@ -24,6 +27,8 @@ export function coatedCover(contour) {
     fragmentShader: `
       uniform float roomLight;
       uniform float closeup;
+      uniform sampler2D reflection;
+      uniform bool photoReady;
       varying vec3 positionWorld;
       varying vec3 normalWorld;
       varying vec2 coverUv;
@@ -31,6 +36,16 @@ export function coatedCover(contour) {
       float strip(vec2 hit, vec2 middle, vec2 halfSize, float feather) {
         vec2 p = abs(hit - middle) - halfSize;
         return 1. - smoothstep(0., feather, length(max(p,vec2(0.))));
+      }
+      vec3 roomRadiance(vec3 direction) {
+        // Sample the same HDR room that lights the case, at the reflected angle.
+        float u=atan(direction.z,direction.x)*.15915494+.5;
+        float v=asin(clamp(direction.y,-1.,1.))*.31830989+.5;
+        vec2 at=vec2(fract(u+.14),v);
+        vec3 image=texture2D(reflection,at).rgb*.48;
+        image+=texture2D(reflection,at+vec2(.0034,.0050)).rgb*.26;
+        image+=texture2D(reflection,at+vec2(-.0038,-.0048)).rgb*.26;
+        return image/(1.+max(image.r,max(image.g,image.b))*.68);
       }
       void main() {
         vec3 incoming = normalize(positionWorld - cameraPosition);
@@ -71,9 +86,15 @@ export function coatedCover(contour) {
           float rim = exp(-abs(d+.029)*50.) * (.62+.38*sin(aperture.x*2.17+.8));
           float glaze = exp(-pow(abs(aperture.y-.58+.085*aperture.x)*3.2,2.)) *
                         exp(-pow(abs(aperture.x+.24)*1.48,4.));
+          if (photoReady) source*=.25;
           radiance = vec3(.21,.229,.30)*source*.46 + vec3(.28,.12,.13)*rake*.095
                    + vec3(.067,.025,.081)*glaze + vec3(.142,.052,.196)*rim*.31
                    + vec3(.83,.74,.93)*wear*.36;
+          if (photoReady) {
+            float facingReflectance=.045+.62*pow(1.-facing,5.);
+            radiance+=roomRadiance(reflected)*vec3(.81,.77,1.0)*
+              (facingReflectance*2.65+wear*.78);
+          }
           alpha = glass * (.13 + .13*source + .15*rim + grazing*.38);
         }
         gl_FragColor = vec4(radiance*roomLight, alpha);

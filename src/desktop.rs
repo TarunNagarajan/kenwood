@@ -60,6 +60,10 @@ fn asset(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, 
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/drive.js"),
         ),
+        "/flat.js" => (
+            "text/javascript; charset=utf-8",
+            include_bytes!("../faceplate/flat.js"),
+        ),
         "/tube.js" => (
             "text/javascript; charset=utf-8",
             include_bytes!("../faceplate/tube.js"),
@@ -109,6 +113,7 @@ fn asset(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, 
     };
     Response::builder()
         .header("Content-Type", mime)
+        .header("Cache-Control", "no-store")
         .header("X-Content-Type-Options", "nosniff")
         .header("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'")
         .body(Cow::Borrowed(bytes))
@@ -139,6 +144,7 @@ fn frame(view: &WebView, app: &AppState) -> Result<(), Error> {
             "title": app.tracks[app.index].title(),
             "levels": app.spectrum.level,
             "peaks": app.spectrum.peak,
+            "upperHz": app.spectrum.upper_hz,
             "volume": app.volume,
             "active": !app.paused && !app.ended,
             "ended": app.ended,
@@ -264,7 +270,7 @@ pub fn run(mut app: AppState, mut audio: Audio) -> Result<(), Error> {
                                 .then_some(Fullscreen::Borderless(None));
                             let enabled = fullscreen.is_some();
                             window.set_fullscreen(fullscreen);
-                            view.evaluate_script(&format!("window.receiverFullscreen({enabled})"))?;
+                            send(&view, "receiverFullscreen", Value::Bool(enabled))?;
                         }
                         "ready" => {
                             if !ready && !app.paused {

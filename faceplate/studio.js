@@ -88,7 +88,7 @@ export function makeStudio(renderer, scene) {
   const loader = new TextureLoader();
   const maps = [];
   let active = true;
-  let lightMap;
+  let lightMap, reflection;
   let night = false;
   function loadTexture(file, material, channel, color, repeats) {
     loader.load(new URL(file, assets).href, (map) => {
@@ -110,13 +110,14 @@ export function makeStudio(renderer, scene) {
     if (!active) { photo.dispose(); return; }
     photo.mapping = EquirectangularReflectionMapping;
     lightMap = converters.fromEquirectangular(photo);
-    photo.dispose();
+    reflection = photo;
     scene.environment = lightMap.texture;
     scene.environmentIntensity = night ? .19 : .74;
   }, undefined, () => {});
 
   renderer.shadowMap.needsUpdate = true;
   return {
+    get reflection() { return reflection; },
     refreshShadows() { renderer.shadowMap.needsUpdate = true; },
     setNight(enabled) {
       night = enabled;
@@ -133,6 +134,7 @@ export function makeStudio(renderer, scene) {
       active = false;
       converters.dispose();
       lightMap?.dispose();
+      reflection?.dispose();
       fallback.dispose();
       shadowTexture.dispose();
       for (const map of maps) map.dispose();

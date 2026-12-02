@@ -121,6 +121,7 @@ export function cameraImage(renderer) {
   rectangle.frustumCulled = false;
   raster.add(rectangle);
   const ortho = new Camera();
+  let spread = 1.26;
   return {
     setCloseup(value) {
       grade.uniforms.closeup.value = value;
@@ -133,6 +134,7 @@ export function cameraImage(renderer) {
       lit.setSize(w, h);
       for (const target of blur) target.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
       grade.uniforms.pixel.value.set(1/w, 1/h);
+      spread = 1.26 * Math.max(.62,Math.min(1.8,Math.min(w/1280,h/655)));
     },
     draw(scene, camera, focusDistance) {
       grade.uniforms.focusDistance.value = focusDistance;
@@ -142,12 +144,12 @@ export function cameraImage(renderer) {
       rectangle.material = filter;
       filter.uniforms.source.value = lit.texture;
       filter.uniforms.threshold.value = .72;
-      filter.uniforms.stride.value.set(1.26 / blur[0].width, 0);
+      filter.uniforms.stride.value.set(spread / blur[0].width, 0);
       renderer.setRenderTarget(blur[0]);
       renderer.render(raster, ortho);
       filter.uniforms.source.value = blur[0].texture;
       filter.uniforms.threshold.value = 0;
-      filter.uniforms.stride.value.set(0, 1.26 / blur[1].height);
+      filter.uniforms.stride.value.set(0, spread / blur[1].height);
       renderer.setRenderTarget(blur[1]);
       renderer.render(raster, ortho);
       rectangle.material = grade;

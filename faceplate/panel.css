@@ -225,3 +225,6 @@ body.physical.screen-view { background:#050408; }
 @media (prefers-reduced-motion: reduce) {
   .physical.screen-view.fullscreen :is(.strip,.read-bottom) { transition:none; }
 }
+.screen-view.flat .stage { cursor:default; touch-action:auto; }
+.screen-view.flat #display-view { display:none; }
+.stage:focus { outline:none; }

@@ -10,7 +10,7 @@ const ribbon = (v, at, width) => interval(v, at - width / 2, at + width / 2);
 
 function logMean(values, a, b) {
   let sum = 0;
-  for (let i = Math.floor(a); i < Math.ceil(b); i++) {
+  for (let i = Math.floor(a); i < Math.min(values.length,Math.ceil(b)); i++) {
     const weight = Math.min(b, i + 1) - Math.max(a, i);
     sum += (values[i] || 0) * weight;
   }
@@ -27,6 +27,7 @@ export class PhosphorDrive {
     this.targetWarm = new Float32Array(cells);
     this.clock = 0;
     this.bands = new Float32Array(BANDS);
+    this.peaks = new Float32Array(BANDS);
     this.frame = -1;
     this.modeKey = '';
   }
@@ -39,14 +40,20 @@ export class PhosphorDrive {
     const active = input.active && !input.ended;
     const step = Math.floor(this.clock * HZ);
     const modeKey = [mode, warmMode, coolMode, Boolean(active)].join('/');
+    const upperHz = Math.min(16000,Math.max(41,input.upperHz ?? 16000));
+    const span = Math.log(16000/40)/Math.log(upperHz/40);
     const slew = 1 - Math.exp(-dt / .037);
     for (let i = 0; i < BANDS; i++) {
-      this.bands[i] += ((active ? input.levels[i] || 0 : 0) - this.bands[i]) * slew;
+      const signal = active ? logMean(input.levels, i*span, (i+1)*span) : 0;
+      this.bands[i] += (signal - this.bands[i]) * slew;
     }
     if (step !== this.frame || modeKey !== this.modeKey) {
       this.frame = step;
       this.modeKey = modeKey;
-      this.latch(input.peaks, time, active, mode, warmMode, coolMode);
+      for (let i=0; i<BANDS; i++) {
+        this.peaks[i] = active ? logMean(input.peaks, i*span, (i+1)*span) : 0;
+      }
+      this.latch(time, active, mode, warmMode, coolMode);
     }
     const attack = 1 - Math.exp(-dt / .008);
     const fallCool = 1 - Math.exp(-dt / .049);
@@ -61,11 +68,11 @@ export class PhosphorDrive {
     }
   }
 
-  latch(peaks, t, active, mode, warmMode, coolMode) {
+  latch(t, active, mode, warmMode, coolMode) {
     const bass = logMean(this.bands, 0, 7);
     const presence = active ? clamp((Math.max(...this.bands) - .028) / .44) : 0;
     const playing = presence > 0;
-    const longPeak = logMean(peaks, 0, 12);
+    const longPeak = logMean(this.peaks, 0, 12);
     const coolPreset = coolMode === 0 ? mode : coolMode - 1;
     const warmPreset = warmMode === 0 ? mode : warmMode - 1;
     for (let lane=0; lane<LANES; lane++) {
@@ -73,7 +80,7 @@ export class PhosphorDrive {
       const from = lane*BANDS/LANES;
       const to = (lane+1)*BANDS/LANES;
       const power = clamp(logMean(this.bands, from, to));
-      const peak = clamp(logMean(peaks, from, to));
+      const peak = clamp(logMean(this.peaks, from, to));
       const lift = power ** 1.13;
       const beat = t * 4.1;
       const slant = Math.sin(beat - f*10.8);

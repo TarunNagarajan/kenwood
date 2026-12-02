@@ -4,12 +4,12 @@ import {
   MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, RepeatWrapping,
   Scene, Shape, SRGBColorSpace, PointLight, Vector3, WebGLRenderer
 } from './vendor/renderer.js';
-import { createPhosphor } from './scope.js';
+import { createPhosphor, gridSurface } from './scope.js';
 import { makeStudio } from './studio.js';
 import { finishMap, formedSurface } from './surface.js';
 import { cameraImage } from './imaging.js';
 import { coatedCover } from './optics.js';
-import { makeTube } from './tube.js';
+import { DIM_LEVELS, makeTube } from './tube.js';
 
 const curve = (points, radius) => {
   const shape = new Shape();
@@ -66,7 +66,6 @@ function brushedGrain() {
 
 export function createDeck(stage, pixels) {
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
   stage.prepend(renderer.domElement);
@@ -366,13 +365,13 @@ export function createDeck(stage, pixels) {
   const lensCover = coatedCover(curve(lens, 4.5).getPoints(9));
   const phosphorSpill = new PointLight(0x3445ff,3,22,2);
   phosphorSpill.position.set(-1.5,37.1,9.9);
-  root.add(tube.board, tube.ink, lensCover, phosphorSpill);
-  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 103.4, 35.1, true);
-  phosphor.position.set(-1.5,50.68,6.03);
+  root.add(tube.board, tube.ink, tube.envelope, lensCover, phosphorSpill);
+  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels);
+  phosphor.position.set(-1.5,57.8+gridSurface.offsetY,6.03);
   phosphor.renderOrder=2;
   root.add(phosphor);
-  for (const item of [tube.board,tube.ink,phosphor,lensCover]) item.layers.enable(1);
-  doorMeshes.push(tube.board, tube.ink, phosphor, lensCover, phosphorSpill);
+  for (const item of [tube.board,tube.ink,tube.envelope,phosphor,lensCover]) item.layers.enable(1);
+  doorMeshes.push(tube.board, tube.ink, tube.envelope, phosphor, lensCover, phosphorSpill);
   const hinge=new Group();
   const door=new Group();
   hinge.position.set(0,23,3.35);
@@ -381,7 +380,6 @@ export function createDeck(stage, pixels) {
   hinge.add(door);
   door.add(...doorMeshes);
   let aperture=0, open=false;
-  const gains=[1,.64,.35,.17];
   let analyzerGain=0, inkGain=0;
 
   let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=false, changed=true;
@@ -401,20 +399,27 @@ export function createDeck(stage, pixels) {
   const vector = new Vector3();
   const focus = new Vector3();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const resize=new ResizeObserver(()=>{
-    camera.aspect=stage.clientWidth/Math.max(1,stage.clientHeight);
+  function sizeCamera() {
+    const w=Math.max(1,stage.clientWidth), h=Math.max(1,stage.clientHeight);
+    camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    renderer.setSize(stage.clientWidth,stage.clientHeight,false);
+    // The shader is evaluated per drawing-buffer pixel, including on HiDPI.
+    const cap = macro ? 3.8e6 : 3.0e6;
+    const ratio = Math.min(devicePixelRatio,2,Math.sqrt(cap/(w*h)));
+    renderer.setDrawingBufferSize(w,h,ratio);
     optics.resize(renderer.domElement.width, renderer.domElement.height);
     changed=true;
-  });
+  }
+  const resize=new ResizeObserver(sizeCamera);
   resize.observe(stage);
+  const controls = new AbortController();
+  const {signal} = controls;
   stage.addEventListener('pointerdown',(e)=>{
     if (e.target.closest('button')) return;
     drag={x:e.clientX,y:e.clientY,yaw:macro?viewYaw:yaw,tilt:macro?viewTilt:tilt};
     stage.setPointerCapture(e.pointerId);
     stage.classList.add('orbiting');
-  });
+  },{signal});
   stage.addEventListener('pointermove',(e)=>{
     if (!drag) return;
     if (macro) {
@@ -425,15 +430,15 @@ export function createDeck(stage, pixels) {
       tilt=Math.max(.015,Math.min(.78,drag.tilt+(e.clientY-drag.y)*.004));
     }
     changed=true;
-  });
-  ['pointerup','pointercancel','lostpointercapture'].forEach(e=>stage.addEventListener(e,()=>{drag=null;stage.classList.remove('orbiting');}));
+  },{signal});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(e=>stage.addEventListener(e,()=>{drag=null;stage.classList.remove('orbiting');},{signal}));
   stage.addEventListener('wheel',(event)=>{
     if (event.ctrlKey) return;
     event.preventDefault();
     if (macro) zoom=Math.max(.89,Math.min(1.44,zoom*Math.exp(event.deltaY*.00062)));
     else distance=Math.max(278,Math.min(469,distance * Math.exp(event.deltaY*.00062)));
     changed=true;
-  },{passive:false});
+  },{passive:false,signal});
   const project=(item,x,y)=>item.localToWorld(vector.set(x,y,2)).project(camera);
   function frameCamera() {
     if (!changed) return;
@@ -478,6 +483,7 @@ export function createDeck(stage, pixels) {
         hinge.rotation.x=0;
       }
       activeView();
+      sizeCamera();
       return macro;
     },
     toggleView() {
@@ -485,8 +491,8 @@ export function createDeck(stage, pixels) {
       return front;
     },
     dim(readout) {
-      if (readout) tube.setInk(gains[inkGain=(inkGain+1)%gains.length]);
-      else phosphor.material.uniforms.brightness.value=gains[analyzerGain=(analyzerGain+1)%gains.length];
+      if (readout) tube.setInk(DIM_LEVELS[inkGain=(inkGain+1)%DIM_LEVELS.length]);
+      else phosphor.material.uniforms.brightness.value=DIM_LEVELS[analyzerGain=(analyzerGain+1)%DIM_LEVELS.length];
     },
     toggleLighting() {
       night = !night;
@@ -520,7 +526,11 @@ export function createDeck(stage, pixels) {
       let intensity=0;
       for(let i=0;i<pixels.length;i+=4) intensity+=pixels[i]+pixels[i+1]*.37;
       intensity/=255*pixels.length/4;
+      intensity*=DIM_LEVELS[analyzerGain];
       tube.update(intensity);
+      const cover = lensCover.material.uniforms;
+      cover.reflection.value=studio.reflection || null;
+      cover.photoReady.value=Boolean(studio.reflection);
       phosphorSpill.intensity=(night?9.5:3.8)*intensity;
       tube.board.getWorldPosition(focus).applyMatrix4(camera.matrixWorldInverse);
       optics.draw(scene,camera,-focus.z);
@@ -528,6 +538,8 @@ export function createDeck(stage, pixels) {
     dispose() {
       document.body.classList.remove('physical','screen-view');
       resize.disconnect();
+      controls.abort();
+      stage.classList.remove('orbiting');
       studio.dispose(); optics.dispose();
       tube.dispose();
       for (const texture of [grain,satin,molded,phosphorData]) texture.dispose();
@@ -538,6 +550,7 @@ export function createDeck(stage, pixels) {
         item.material.dispose();
       });
       renderer.dispose();
+      renderer.domElement.remove();
     }
   };
 }
