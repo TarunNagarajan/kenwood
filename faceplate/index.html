@@ -84,9 +84,14 @@
     <span id="total">1:04</span>
   </div>
   <div class="read-bottom">
-    <span id="pattern">Cross Wave</span>
+    <div class="screen-controls">
+      <button data-command="files" title="Open local audio files (Ctrl+O)">Open</button>
+      <button id="screen-play" data-command="pause" aria-label="Pause" title="Space">Pause</button>
+      <button id="pattern" data-command="mode" title="Cycle spectrum patterns (V)">Cross Wave</button>
+    </div>
     <span id="notice" role="status"></span>
     <div class="view-controls">
+      <button id="display-view" data-command="screen" title="Switch between screen and receiver (F2)">Receiver view</button>
       <button id="lighting" data-command="light" title="Change the room lighting (N)">Night lighting</button>
       <button id="angle" data-command="angle" title="Drag the case to inspect it">Front view</button>
     </div>

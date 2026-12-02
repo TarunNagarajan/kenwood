@@ -46,6 +46,7 @@ function command(name) {
     case 'red': case 'ice': cycleLayer(name); break;
     case 'queue': toggleQueue(); break;
     case 'door': deck?.toggleDoor(); break;
+    case 'screen': if (deck) setText('display-view',deck.toggleScreen() ? 'Receiver view' : 'Screen view'); break;
     case 'light': setText('lighting', deck?.toggleLighting() ? 'Bench lighting' : 'Night lighting'); break;
     case 'angle': setText('angle', deck?.toggleView() ? 'Studio view' : 'Front view'); break;
     default: post(name);
@@ -80,6 +81,8 @@ window.receiverFrame = (state) => {
   const label = state.active ? 'Pause' : 'Play';
   if (play.getAttribute('aria-label') !== label) play.setAttribute('aria-label', label);
   setText('play', state.active ? 'Ⅱ' : '▶');
+  setText('screen-play', label);
+  $('screen-play').setAttribute('aria-label', label);
   document.querySelectorAll('.hit-layer [data-command=pause]').forEach((button) => {
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
   });
@@ -110,7 +113,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   const action = {
-    ' ': 'pause', ArrowLeft: 'previous', ArrowRight: 'next',
+    F2: 'screen', ' ': 'pause', ArrowLeft: 'previous', ArrowRight: 'next',
     ArrowUp: 'louder', ArrowDown: 'quieter', '[': 'back', ']': 'forward',
     v: 'mode', o: 'door', n: 'light', r: 'red', w: 'ice', l: 'queue'
   }[key.length === 1 ? key.toLowerCase() : key];
@@ -135,7 +138,7 @@ function animate(now) {
   deck?.set({
     track: String(index + 1).padStart(2, '0'), clock: format(scope.input.position),
     active: scope.input.active, ended: scope.input.ended, volume: scope.input.volume,
-    mode: presets[theme].toUpperCase(), title: scope.input.title, red, ice
+    mode: presets[theme].toUpperCase(), red, ice
   });
   scope.draw(motionTime, dt, theme, red, ice);
   requestAnimationFrame(animate);

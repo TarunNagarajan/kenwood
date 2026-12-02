@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CylinderGeometry,
+  ACESFilmicToneMapping, BoxGeometry, CanvasTexture, Color, CylinderGeometry,
   ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, RepeatWrapping,
   Scene, Shape, SRGBColorSpace, PointLight, Vector3, WebGLRenderer
@@ -8,7 +8,8 @@ import { createPhosphor } from './scope.js';
 import { makeStudio } from './studio.js';
 import { finishMap, formedSurface } from './surface.js';
 import { cameraImage } from './imaging.js';
-import { coatedCover, violetFilter, emissiveInk, matrixText } from './optics.js';
+import { coatedCover } from './optics.js';
+import { makeTube } from './tube.js';
 
 const curve = (points, radius) => {
   const shape = new Shape();
@@ -361,20 +362,17 @@ export function createDeck(stage, pixels) {
   text('M',2.35,1.95,31.9,4.7,6.72,{color:'#abd6ff',weight:800});
   pad(.9,1.85,red,-81.3,7,5.65,.25,.15,.2);
 
-  const lensFilm = violetFilter();
+  const tube = makeTube();
   const lensCover = coatedCover(curve(lens, 4.5).getPoints(9));
   const phosphorSpill = new PointLight(0x3445ff,3,22,2);
   phosphorSpill.position.set(-1.5,37.1,9.9);
-  root.add(lensFilm, lensCover, phosphorSpill);
-  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 96, 37.1, true);
-  phosphor.position.set(-1.5,50.3,6.03);
+  root.add(tube.board, tube.ink, lensCover, phosphorSpill);
+  const { mesh: phosphor, texture: phosphorData } = createPhosphor(pixels, 96, 34.5, true);
+  phosphor.position.set(-1.5,50.68,6.03);
   phosphor.renderOrder=2;
   root.add(phosphor);
-  const readout = paint(1400, 640), ctx=readout.getContext('2d');
-  const displayTexture=colorMap(readout);
-  const print=place(new PlaneGeometry(100,50.8), emissiveInk(displayTexture), -1.5,57.8,6.11);
-  print.renderOrder=3;
-  doorMeshes.push(lensFilm, phosphor, print, lensCover, phosphorSpill);
+  for (const item of [tube.board,tube.ink,phosphor,lensCover]) item.layers.enable(1);
+  doorMeshes.push(tube.board, tube.ink, phosphor, lensCover, phosphorSpill);
   const hinge=new Group();
   const door=new Group();
   hinge.position.set(0,23,3.35);
@@ -385,6 +383,17 @@ export function createDeck(stage, pixels) {
   let aperture=0, open=false;
 
   let yaw=.106, tilt=.116, distance=343, drag=null, front=false, night=false, changed=true;
+  let macro=true, viewYaw=.015, viewTilt=.047, zoom=1;
+  const room = scene.background;
+  const screenBackground = new Color('#050408');
+  function activeView() {
+    camera.layers.set(macro?1:0);
+    scene.background=macro ? screenBackground : room;
+    document.body.classList.toggle('screen-view',macro);
+    stage.setAttribute('aria-label',macro?'Fluorescent playback display':'Interactive three-dimensional receiver');
+    changed=true;
+  }
+  activeView();
   const vector = new Vector3();
   const focus = new Vector3();
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -398,81 +407,51 @@ export function createDeck(stage, pixels) {
   resize.observe(stage);
   stage.addEventListener('pointerdown',(e)=>{
     if (e.target.closest('button')) return;
-    drag={x:e.clientX,y:e.clientY,yaw,tilt};
+    drag={x:e.clientX,y:e.clientY,yaw:macro?viewYaw:yaw,tilt:macro?viewTilt:tilt};
     stage.setPointerCapture(e.pointerId);
     stage.classList.add('orbiting');
   });
   stage.addEventListener('pointermove',(e)=>{
     if (!drag) return;
-    yaw=Math.max(-.95,Math.min(.95,drag.yaw+(e.clientX-drag.x)*.0055));
-    tilt=Math.max(.015,Math.min(.78,drag.tilt+(e.clientY-drag.y)*.004));
+    if (macro) {
+      viewYaw=Math.max(-.19,Math.min(.19,drag.yaw+(e.clientX-drag.x)*.002));
+      viewTilt=Math.max(-.10,Math.min(.18,drag.tilt+(e.clientY-drag.y)*.002));
+    } else {
+      yaw=Math.max(-.95,Math.min(.95,drag.yaw+(e.clientX-drag.x)*.0055));
+      tilt=Math.max(.015,Math.min(.78,drag.tilt+(e.clientY-drag.y)*.004));
+    }
     changed=true;
   });
   ['pointerup','pointercancel','lostpointercapture'].forEach(e=>stage.addEventListener(e,()=>{drag=null;stage.classList.remove('orbiting');}));
   stage.addEventListener('wheel',(event)=>{
     if (event.ctrlKey) return;
     event.preventDefault();
-    distance=Math.max(278,Math.min(469,distance * Math.exp(event.deltaY*.00062)));
+    if (macro) zoom=Math.max(.89,Math.min(1.44,zoom*Math.exp(event.deltaY*.00062)));
+    else distance=Math.max(278,Math.min(469,distance * Math.exp(event.deltaY*.00062)));
     changed=true;
   },{passive:false});
   const project=(item,x,y)=>item.localToWorld(vector.set(x,y,2)).project(camera);
-  let previousReadout='', state={};
-  function syncReadout() {
-    const now = performance.now();
-    const band=['40','100','250','500','1k','2k','5k','16k'];
-    const vol=now<(state.volumeUntil||0);
-    const displayed=state.ended?'STOP':state.active?'PLAY':'PAUSE';
-    const codes=[state.track,state.clock,displayed,vol?state.volume:'',state.ice,state.red,state.mode,state.title,
-      state.active?'solid':reduced.matches||Math.floor(now/430)%2===0?'on':'off'];
-    const value = codes.join('|');
-    if (value===previousReadout) return;
-    previousReadout=value;
-    ctx.clearRect(0,0,1400,640);
-    function letters(str,x,y,size,col,align='left',blur=11) {
-      ctx.font=`600 ${size}px Consolas, monospace`;ctx.textAlign=align;ctx.textBaseline='middle';
-      ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=blur;
-      ctx.fillText(str,x,y);ctx.shadowBlur=0;
-    }
-    matrixText(ctx,'CD - '+(state.track||'01'),52,82,11.85,'#82edff');
-    if (vol) matrixText(ctx,'VOL '+state.volume,1344,80,11,'#a4eeff','right');
-    else if (codes.at(-1)!=='off') matrixText(ctx,state.clock||'0:00',1344,81,11.9,'#8bddff','right');
-    ctx.strokeStyle='#71b7db';ctx.lineWidth=3;ctx.strokeRect(592,78,216,64);
-    matrixText(ctx,vol?'LEVEL':'P-TIME',700,91,5.45,'#90deff','center');
-    letters('SPEANA',60,211,24,'#ff6d41');
-    letters('EQ',240,211,24,'#5598fa');
-    letters('━  ━  ━  ━  ━',952,211,25,'#f45732');
-    letters(state.mode||'CROSS WAVE',700,212,22,'#5b89dc','center',6);
-    letters(displayed,1337,211,24,'#74cdff','right');
-    ['DSP','SRC','PCM'].forEach((t,i)=>letters(t,22,266+i*41,22,i===1?'#ff6c41':'#44bddd'));
-    for (let side=0;side<2;side++) {
-      for (let i=0;i<8;i++) {
-        const col=i<3?'#61bb9f':i<6?'#358eec':'#f4614f';
-        ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=6;
-        ctx.fillRect(side===0?30:1345,516-i*10,side===0?30:25,3);
-      }
-    }
-    ctx.shadowBlur=0;
-    ['D','L','R'].forEach((t,i)=>letters(t,1362,266+i*41,22,i===0?'#ff6c41':'#44bddd','center'));
-    for (let i=0;i<band.length;i++) {
-      const x=53+i*184.85;
-      ctx.fillStyle='#429ec6';ctx.fillRect(x-3,613,6,7);
-      letters(band[i],x,631,20,'#80dbef','center',4);
-    }
-    displayTexture.needsUpdate=true;
-  }
   function frameCamera() {
     if (!changed) return;
-    const orbit = Math.abs(Math.sin(yaw));
-    center.set(0,49,-10-68*orbit);
-    const fit=Math.max(1,(1.55 + .21*orbit)/camera.aspect);
-    const spread=distance*fit;
-    cameraPoint.set(Math.sin(yaw)*spread, Math.sin(tilt)*spread, Math.cos(yaw)*Math.cos(tilt)*spread);
+    if (macro) {
+      center.set(-1.5,57.8,5.9);
+      const viewHeight=Math.max(61,117/camera.aspect);
+      const spread=zoom*viewHeight/(2*Math.tan(camera.fov*Math.PI/360));
+      cameraPoint.set(Math.sin(viewYaw)*spread, Math.sin(viewTilt)*spread,
+        Math.cos(viewYaw)*Math.cos(viewTilt)*spread);
+    } else {
+      const orbit = Math.abs(Math.sin(yaw));
+      center.set(0,49,-10-68*orbit);
+      const fit=Math.max(1,(1.55 + .21*orbit)/camera.aspect);
+      const spread=distance*fit;
+      cameraPoint.set(Math.sin(yaw)*spread, Math.sin(tilt)*spread, Math.cos(yaw)*Math.cos(tilt)*spread);
+    }
     camera.position.copy(center).add(cameraPoint);
     camera.lookAt(center);
     camera.updateMatrixWorld();
     root.updateMatrixWorld(true);
     const width=stage.clientWidth,height=stage.clientHeight;
-    for (const {hit,group,w,h} of hits) {
+    if (!macro) for (const {hit,group,w,h} of hits) {
       let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
       for (const sx of [-1,1]) for (const sy of [-1,1]) {
         const p=project(group,sx*w/2,sy*h/2);
@@ -483,22 +462,35 @@ export function createDeck(stage, pixels) {
     }
     changed=false;
   }
-  function onLost(event) { event.preventDefault(); document.body.classList.remove('physical'); }
+  function onLost(event) { event.preventDefault(); document.body.classList.remove('physical','screen-view'); }
   renderer.domElement.addEventListener('webglcontextlost',onLost,{once:true});
   document.body.classList.add('physical');
   return {
     canvas:renderer.domElement,
+    toggleScreen() {
+      macro=!macro;
+      if (macro) {
+        aperture=0;
+        hinge.rotation.x=0;
+      }
+      activeView();
+      return macro;
+    },
     toggleView() {
       front=!front; yaw=front?0:.106; tilt=front?.018:.116; changed=true;
       return front;
     },
     toggleLighting() {
       night = !night;
+      scene.background = room;
       studio.setNight(night);
+      if (macro) scene.background = screenBackground;
+      tube.setRoom(night ? .34 : .68);
       lensCover.material.uniforms.roomLight.value = night ? .40 : 1;
       return night;
     },
     toggleDoor() {
+      if (macro) return;
       open=!open;
       for (const {hit,group} of hits) {
         if ([loadDisc,loadAlbum].includes(group)) hit.hidden=!open;
@@ -506,12 +498,9 @@ export function createDeck(stage, pixels) {
         if (hit.dataset.command==='door') hit.setAttribute('aria-expanded',open);
       }
     },
-    set(stateUpdate) {
-      const volumeUntil = state.volume !== undefined && state.volume !== stateUpdate.volume ? performance.now()+1450 : state.volumeUntil;
-      state={...stateUpdate,volumeUntil};
-    },
+    set: tube.set,
     draw() {
-      const angle=open?1.02:0;
+      const angle=open&&!macro?1.02:0;
       if(Math.abs(aperture-angle)>.001) {
         aperture=reduced.matches?angle:aperture+(angle-aperture)*.16;
         hinge.rotation.x=aperture;
@@ -519,19 +508,21 @@ export function createDeck(stage, pixels) {
         changed=true;
       }
       frameCamera();
-      syncReadout();
       phosphorData.needsUpdate=true;
       let intensity=0;
       for(let i=0;i<pixels.length;i+=4) intensity+=pixels[i]+pixels[i+1]*.37;
-      phosphorSpill.intensity=(night?9.5:3.8)*intensity/(255*pixels.length/4);
-      lensFilm.getWorldPosition(focus).applyMatrix4(camera.matrixWorldInverse);
+      intensity/=255*pixels.length/4;
+      tube.update(intensity);
+      phosphorSpill.intensity=(night?9.5:3.8)*intensity;
+      tube.board.getWorldPosition(focus).applyMatrix4(camera.matrixWorldInverse);
       optics.draw(scene,camera,-focus.z);
     },
     dispose() {
-      document.body.classList.remove('physical');
+      document.body.classList.remove('physical','screen-view');
       resize.disconnect();
       studio.dispose(); optics.dispose();
-      for (const texture of [grain,satin,molded,displayTexture,phosphorData]) texture.dispose();
+      tube.dispose();
+      for (const texture of [grain,satin,molded,phosphorData]) texture.dispose();
       root.traverse((item)=>{
         if (!item.isMesh) return;
         item.geometry.dispose();

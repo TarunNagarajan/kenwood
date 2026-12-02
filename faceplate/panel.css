@@ -189,3 +189,29 @@ body.physical {
   background:#101117f2; z-index:5; max-width:500px;
 }
 .physical.dragging .stage { outline:2px solid var(--ice); outline-offset:-4px; }
+
+.screen-controls { display:flex; gap:6px; align-items:center; flex:none; }
+.screen-controls button { white-space:nowrap; font-size:11px; letter-spacing:0; padding:4px 8px; }
+body:not(.physical) .screen-controls button:not(#pattern) { display:none; }
+body.physical.screen-view { background:#050408; }
+.screen-view .hit-layer, .screen-view #angle { display:none; }
+.screen-view .read-bottom, .screen-view .strip { max-width:1050px; }
+.screen-view .strip { padding-top:3px; }
+.screen-view .read-bottom { padding-bottom:12px; min-height:39px; }
+.screen-view .screen-controls button, .screen-view .view-controls button, .screen-view .strip button {
+  color:#9a9eaa;
+  background:#111119;
+  border:1px solid #242431;
+  border-radius:4px;
+  box-shadow:none;
+  min-height:24px;
+}
+.screen-view #pattern { color:#a8c3d6; }
+.screen-view button:hover { color:#e0f0ff; }
+.screen-view input { accent-color:#7089a2; }
+@media (max-width: 580px) {
+  .physical .strip, .physical .read-bottom { padding-inline:8px; }
+  .physical .read-bottom { flex-wrap:wrap; }
+  .physical .read-bottom #notice { order:1; width:100%; text-align:left; }
+  .physical .read-bottom #notice:empty { display:none; }
+}
