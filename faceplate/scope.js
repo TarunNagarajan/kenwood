@@ -155,8 +155,8 @@ export class Scope {
       this.renderer=makeFallback(pixels);
     },{once:true});
   }
-  draw(time,dt,theme,red,ice) {
-    this.drive.step(this.input,time,dt,theme,red,ice);
+  draw(time,dt,red,ice) {
+    this.drive.step(this.input,time,dt,red,ice);
     this.renderer.draw();
   }
 }

@@ -1,5 +1,6 @@
 import { CanvasTexture, Mesh, PlaneGeometry, ShaderMaterial, SRGBColorSpace } from './vendor/renderer.js';
 import { emissiveInk, matrixText } from './optics.js';
+import { RED_PATTERNS, SCALE_HZ, WHITE_PATTERNS } from './drive.js';
 
 export const DIM_LEVELS = [1,.64,.35,.17];
 export const tubeSurface = {width: 108, height: 52.8};
@@ -140,11 +141,6 @@ export function makeReadout() {
   canvas.width = 1400;
   canvas.height = 684;
   const ctx = canvas.getContext('2d');
-  const bands = [[40,'40'],[80,'80'],[160,'160'],[315,'315'],[630,'630'],
-    [1250,'1.25k'],[2500,'2.5k'],[5000,'5k'],[10000,'10k'],[16000,'16k']];
-  const presets = [
-    'CROSS WAVE', 'RED CURTAIN', 'HEART ATTACK', 'CYBER SWING', 'PLASMA'
-  ];
   let previous = '';
   let state = {};
   let meterAt = 0;
@@ -206,7 +202,7 @@ export function makeReadout() {
 
     bar(73,168,1254,2,'#72328c80');
     bar(73,172,1254,1,'#5085b548');
-    const mode = state.mode || presets[0];
+    const mode = state.mode ?? 0;
     const options = [
       ['WAVE',[1,2,4,4,2,1,2]],
       ['CURTAIN',[4,4,3,3,2,3,4]],
@@ -217,7 +213,7 @@ export function makeReadout() {
     for (let i=0; i<options.length; i++) {
       const [name,pattern] = options[i];
       const x = 364+i*154;
-      const selected = presets[i] === mode;
+      const selected = i === mode;
       letters(name,x,194,14,selected ? '#fa9480' : '#784676','center',1);
       pattern.forEach((pad,j)=>{
         bar(x-28+j*8.1,217-pad*2.7,5.8,2.2,selected ? '#c96069' : '#54398c');
@@ -229,8 +225,8 @@ export function makeReadout() {
     ['PLAY','PAUSE','STOP'].forEach((tag,i) => {
       letters(tag,1170+i*77,197,15,tag === transport ? cyan : ghost,'left');
     });
-    const warmOn = state.red !== 6;
-    const coolOn = state.ice !== 6;
+    const warmOn = state.red !== RED_PATTERNS+2;
+    const coolOn = state.ice !== WHITE_PATTERNS+2;
     letters('RED',47,253,16,warmOn ? warm : coolDim,'center');
     letters('WHT',1352,253,16,coolOn ? '#76caf3' : coolDim,'center');
     letters('LOW',48,282,12,'#807aa2','center',0);
@@ -244,12 +240,14 @@ export function makeReadout() {
         bar(side?x-8:x+37,y+2,4,1,'#71639b');
       }
       const id=side ? state.ice : state.red;
-      letters(id === 6 ? 'OFF' : id ? String(id) : 'AUTO',
-        x+15,589,14,side ? '#68b9d5' : '#c76f6f','center',1);
+      const count=side ? WHITE_PATTERNS : RED_PATTERNS;
+      const label=id===count+2 ? 'OFF' : id===count+1 ? 'SCN' : id ? String(id) : 'AUTO';
+      letters(label,x+15,589,14,side ? '#68b9d5' : '#c76f6f','center',1);
     }
-    for (let i=0; i<bands.length; i++) {
-      const [hz,label]=bands[i];
-      const x = 69+Math.log(hz/40)/Math.log(400)*1262;
+    for (const hz of SCALE_HZ) {
+      const low=SCALE_HZ[0], high=SCALE_HZ.at(-1);
+      const x = 69+Math.log(hz/low)/Math.log(high/low)*1262;
+      const label=hz<1000 ? String(hz) : (hz/1000)+'k';
       bar(x-1,630,2,7,'#71addc');
       letters(label,x,652,16,'#72bbd6','center');
     }

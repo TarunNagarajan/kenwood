@@ -1,10 +1,16 @@
 import { createDeck } from './deck.js';
 import { makeFlatDisplay } from './flat.js';
 import { Scope } from './scope.js';
+import { RED_PATTERNS, WHITE_PATTERNS } from './drive.js';
 
 const $ = (id) => document.getElementById(id);
 const presets = ['Cross Wave', 'Red Curtain', 'Heart Attack', 'Cyber Swing', 'Plasma', 'Scan'];
-const layerNames = ['Follow preset', ...presets.slice(0, -1), 'Off'];
+const scanDuration = 7800;
+const layerNames = (color, count) => [
+  'Follow preset', ...Array.from({length:count},(_,i)=>color+' '+(i+1)), 'Scan', 'Off'
+];
+const redNames = layerNames('Red',RED_PATTERNS);
+const iceNames = layerNames('White',WHITE_PATTERNS);
 let deck;
 const stage = $('stage');
 const scope = new Scope(
@@ -12,6 +18,7 @@ const scope = new Scope(
   (pixels) => deck = makeFlatDisplay(stage, pixels)
 );
 let mode = 0, red = 0, ice = 0, scanStart = 0, previous = 0, motionTime = 0;
+let redChanged = 0, iceChanged = 0;
 let grabbing = false, index = -1;
 const play = $('play');
 const position = $('position');
@@ -38,12 +45,33 @@ function toggleQueue() {
   document.querySelectorAll('[data-command=queue]').forEach((button) => button.setAttribute('aria-expanded', !queue.hidden));
 }
 function cycleLayer(color) {
-  const value = color === 'red' ? red = (red + 1) % layerNames.length : ice = (ice + 1) % layerNames.length;
+  const warm = color === 'red';
+  const names = warm ? redNames : iceNames;
+  let choice;
+  if (warm) {
+    red = (red+1)%names.length;
+    redChanged=performance.now();
+    choice=red;
+  } else {
+    ice = (ice+1)%names.length;
+    iceChanged=performance.now();
+    choice=ice;
+  }
   document.querySelectorAll(`[data-command=${color}]`).forEach((button) => {
-    button.title = `${color === 'red' ? 'Red' : 'Ice'} layer: ${layerNames[value]}`;
+    button.title = `${warm ? 'Red' : 'White'} layer: ${names[choice]}`;
     button.setAttribute('aria-label', button.title);
   });
-  setText('color-status', red === 6 ? ice === 6 ? 'OFF' : 'ICE' : ice === 6 ? 'RED' : 'DUAL');
+  const redOff=red === RED_PATTERNS+2, iceOff=ice === WHITE_PATTERNS+2;
+  setText('color-status', redOff ? iceOff ? 'OFF' : 'ICE' : iceOff ? 'RED' : 'DUAL');
+}
+function scanFrame(elapsed, count) {
+  return Math.floor(Math.max(0,elapsed)/scanDuration)%count;
+}
+function selectedPattern(choice, count, theme, now, changed) {
+  if (choice === 0) return theme;
+  if (choice <= count) return choice-1;
+  if (choice === count+1) return scanFrame(now-changed,count);
+  return -1;
 }
 function command(name) {
   switch (name) {
@@ -147,15 +175,20 @@ function animate(now) {
   const dt = Math.min(.12, (now - (previous || now)) / 1000);
   previous = now;
   if (scope.input.active && !reduced.matches) motionTime += dt;
-  const theme = mode === 5 ? Math.floor((now - scanStart) / 7800) % 5 : mode;
+  const theme = mode === 5 ? scanFrame(now-scanStart,WHITE_PATTERNS) : mode;
   setText('pattern', mode === 5 ? `Scan / ${presets[theme]}` : presets[theme]);
   deck?.set({
     track: String(index + 1).padStart(2, '0'), clock: format(scope.input.position),
     active: scope.input.active, ended: scope.input.ended, volume: scope.input.volume,
     levels: scope.drive.bands,
-    mode: presets[theme].toUpperCase(), red, ice
+    mode: theme, red, ice
   });
-  scope.draw(motionTime, dt, theme, red, ice);
+  const bothScanning=red===RED_PATTERNS+1 && ice===WHITE_PATTERNS+1;
+  const pairedSince=Math.max(redChanged,iceChanged);
+  const redPattern=bothScanning ? scanFrame(now-pairedSince,WHITE_PATTERNS) :
+    selectedPattern(red,RED_PATTERNS,theme,now,redChanged);
+  const icePattern=selectedPattern(ice,WHITE_PATTERNS,theme,now,bothScanning?pairedSince:iceChanged);
+  scope.draw(motionTime, dt, redPattern, icePattern);
   requestAnimationFrame(animate);
 }
 selectMode(0);
