@@ -10,7 +10,7 @@ export function coatedCover(contour) {
   }, {columns:64, rows:48});
   const material = new ShaderMaterial({
     uniforms: {
-      roomLight: { value: 1 }, closeup: { value: 0 },
+      roomLight: { value: 1 }, night: { value: false }, closeup: { value: 0 },
       reflection: { value: null }, photoReady: { value: false }
     },
     vertexShader: `
@@ -26,6 +26,7 @@ export function coatedCover(contour) {
     `,
     fragmentShader: `
       uniform float roomLight;
+      uniform bool night;
       uniform float closeup;
       uniform sampler2D reflection;
       uniform bool photoReady;
@@ -81,6 +82,19 @@ export function coatedCover(contour) {
           float d = length(max(q,0.)) + min(max(q.x,q.y),0.) - .07;
           float glass = 1. - smoothstep(-.005,.063,d);
           if (glass < .001) discard;
+          if (night) {
+            // The broad, dim ambient reflection is strongest at the formed edge.
+            // The dye transmits the phosphor beneath the centre of the window.
+            float bevel = exp(-abs(d+.032)*64.);
+            float sky = smoothstep(-.12,.74,reflected.y);
+            vec3 room = mix(vec3(.016,.013,.020),vec3(.14,.17,.22),sky);
+            float fresnel = .042+.63*pow(1.-facing,5.);
+            vec3 edgeLight = room * (.45+bevel*1.9);
+            gl_FragColor = vec4(edgeLight*roomLight,glass*(fresnel+.10+bevel*.12));
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
           float source = strip(hit,vec2(-21.,118.+hit.x*.063),vec2(50.,6.),31.);
           float rake = strip(hit,vec2(132.,14.+hit.x*.091),vec2(51.,10.),47.);
           float rim = exp(-abs(d+.029)*50.) * (.62+.38*sin(aperture.x*2.17+.8));

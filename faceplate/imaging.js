@@ -40,6 +40,7 @@ const gradeFragment = `
   uniform sampler2D sceneDepth;
   uniform float focusDistance;
   uniform bool closeup;
+  uniform bool night;
   uniform vec2 clipPlane;
   uniform vec2 pixel;
   varying vec2 uvScreen;
@@ -48,6 +49,20 @@ const gradeFragment = `
     return clipPlane.x*clipPlane.y / (clipPlane.y - depth*(clipPlane.y-clipPlane.x));
   }
   void main() {
+    if (closeup && night) {
+      // Both textures carry linear light. Scattering redistributes a small part
+      // of the source and leaves a uniformly lit patch at its original level.
+      vec3 direct = texture2D(image, uvScreen).rgb;
+      vec3 spread = texture2D(halation, uvScreen).rgb;
+      vec3 light = mix(direct, spread, .082) * 1.84;
+      // Keep the dark response linear. Ease each primary into the SDR ceiling
+      // so the brightest strokes retain detail across all thirteen steps.
+      const float knee = .46;
+      vec3 over = max(light-knee, 0.);
+      vec3 display = min(light, vec3(knee)) + over*(1.-knee)/(over+1.-knee);
+      gl_FragColor = linearToOutputTexel(vec4(display, 1.));
+      return;
+    }
     vec2 fromCenter = uvScreen - .5;
     float radius2 = dot(fromCenter, fromCenter);
     vec2 separation = fromCenter * radius2 * pixel * (closeup?.43:.72);
@@ -88,6 +103,7 @@ export function cameraImage(renderer) {
     return {
       resize() {},
       setCloseup() {},
+      setNight() {},
       draw(scene, camera) { renderer.render(scene, camera); },
       dispose() {}
     };
@@ -113,7 +129,7 @@ export function cameraImage(renderer) {
     uniforms: {
       image: { value: lit.texture }, halation: { value: blur[1].texture },
       sceneDepth: { value: lit.depthTexture }, focusDistance: { value: 330 },
-      closeup: { value: false }, clipPlane: { value: new Vector2() }, pixel: { value: new Vector2() }
+      night: { value: false }, closeup: { value: false }, clipPlane: { value: new Vector2() }, pixel: { value: new Vector2() }
     },
     depthTest: false, depthWrite: false
   });
@@ -123,6 +139,7 @@ export function cameraImage(renderer) {
   const ortho = new Camera();
   let spread = 1.26;
   return {
+    setNight(value) { grade.uniforms.night.value = value; },
     setCloseup(value) {
       grade.uniforms.closeup.value = value;
       const count = value ? 0 : samples;
@@ -143,13 +160,15 @@ export function cameraImage(renderer) {
       renderer.render(scene, camera);
       rectangle.material = filter;
       filter.uniforms.source.value = lit.texture;
-      filter.uniforms.threshold.value = .72;
-      filter.uniforms.stride.value.set(spread / blur[0].width, 0);
+      const directView = grade.uniforms.night.value && grade.uniforms.closeup.value;
+      const radius = spread * (directView ? .73 : 1.);
+      filter.uniforms.threshold.value = directView ? 0 : .72;
+      filter.uniforms.stride.value.set(radius / blur[0].width, 0);
       renderer.setRenderTarget(blur[0]);
       renderer.render(raster, ortho);
       filter.uniforms.source.value = blur[0].texture;
       filter.uniforms.threshold.value = 0;
-      filter.uniforms.stride.value.set(0, spread / blur[1].height);
+      filter.uniforms.stride.value.set(0, radius / blur[1].height);
       renderer.setRenderTarget(blur[1]);
       renderer.render(raster, ortho);
       rectangle.material = grade;

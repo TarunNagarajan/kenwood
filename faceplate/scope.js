@@ -12,8 +12,8 @@ const fragment = `
   varying vec2 uvScreen;
   varying vec2 ray;
   const vec2 geometry = vec2(${LANES}.,${ROWS}.);
-  const vec3 coolLight = vec3(.025,.51,1.37);
-  const vec3 warmLight = vec3(1.69,.044,.126);
+  const vec3 coolLight = vec3(.12,.70,1.19);
+  const vec3 warmLight = vec3(1.56,.070,.075);
 
   float padShape(vec2 p,vec2 halfSize,float radius,vec2 pixel) {
     vec2 bounds = abs(p) - halfSize + radius;
@@ -51,20 +51,17 @@ const fragment = `
     float coolPad=padShape(cool,vec2(width,.161),.066,pixel);
     float warmPad=padShape(warm,vec2(width*.985,.157),.074,pixel);
     float gain=.91+.13*fract(sin(dot(index,vec2(31.44,77.19)))*43758.5453);
-    float coarseX=fract(local.x*63.31+.17);
-    float coarseY=fract(local.y*32.27);
-    float dust=(sin(130.*coarseX+41.*coarseY)*sin(19.*coarseX-71.*coarseY))*.018;
-    float grain=1.+dust*(1.-smoothstep(.03,.105,max(pixel.x,pixel.y)));
+    // The coating has a sloping border. Its brightest part lies just inside
+    // the pad, with a slight horizontal variation anchored to the electrode.
+    float coolCrown=gaussian(cool-vec2(-.025,.013),vec2(2.65,5.0));
+    float warmCrown=gaussian(warm-vec2(-.025,.013),vec2(2.65,5.0));
+    float tooth=1.+.025*cos(local.x*22.+index.x*2.1)*cos(local.y*11.+index.y);
     float coolCore=coolPad*level.r;
     float warmCore=warmPad*level.g;
-    float particulate=.96+.065*cos(7.7*local.x+2.17*local.y);
-    vec3 redCore=mix(vec3(1.67,.066,.139),vec3(1.82,.166,.068),smoothstep(.64,.98,level.g));
-    vec3 core = (vec3(.055,.61,1.44)*coolCore + redCore*warmCore)
-                * gain*grain*particulate*brightness;
-    // The emissive coating is strongest at its center. Only a small fraction
-    // scatters sideways before the camera's separate halation pass.
-    vec3 nearGlow=(coolLight*level.r*gaussian(cool,vec2(2.65,5.4))+
-                   warmLight*level.g*gaussian(warm,vec2(2.45,5.3)))*.24;
+    vec3 core = (coolLight*coolCore*(.63+.49*coolCrown) +
+                 warmLight*warmCore*(.62+.50*warmCrown))*gain*tooth*brightness;
+    vec3 nearGlow=(coolLight*level.r*gaussian(cool,vec2(3.25,5.8))+
+                   warmLight*level.g*gaussian(warm,vec2(3.25,5.8)))*.14;
     vec3 wide=vec3(0.);
     for(int yy=-1; yy<=1; yy++){
       for(int xx=-1; xx<=1; xx++){
@@ -73,7 +70,7 @@ const fragment = `
                     step(0.,cell.y)*step(cell.y,geometry.y-1.);
         vec2 source=texture2D(cells,(cell+.5)/geometry).rg*valid;
         vec2 offset=grid-(cell+.5);
-        wide+= (coolLight*source.r+warmLight*source.g)*gaussian(offset,vec2(1.12,1.38))*.066;
+        wide+= (coolLight*source.r+warmLight*source.g)*gaussian(offset,vec2(1.12,1.38))*.021;
       }
     }
     // A dim second-surface image slips a fraction of a pad as the viewer moves.
@@ -83,10 +80,11 @@ const fragment = `
     float pad=max(coolPad,warmPad)*inside;
     vec3 substrate=(vec3(.060,.011,.114)*coolPad + vec3(.103,.012,.090)*warmPad)
                    *inside*gain*(1.-max(level.r,level.g)*.48);
-    vec3 radiance=ambient*substrate+core+(nearGlow+wide+echo*.072)*brightness;
-    float luminance=max(max(coolCore,warmCore),max(nearGlow.b,nearGlow.r));
-    float opacity=clamp(pad*.53+luminance*.81+.12*length(wide),0.,1.);
-    gl_FragColor=vec4(radiance,opacity);
+    // The pad shades the substrate directly. Scattered emission also reaches
+    // the viewer through the clear gaps where there is no pad coverage.
+    float coverage=pad*.73;
+    vec3 emission=core+(nearGlow+wide+echo*.029)*brightness;
+    gl_FragColor=vec4(ambient*substrate*coverage+emission,coverage);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -109,7 +107,7 @@ export function createPhosphor(pixels) {
         }
     `,
     fragmentShader: fragment,
-    transparent: true,
+    transparent: true, premultipliedAlpha: true,
     depthWrite: false
   }));
   return { mesh, texture };

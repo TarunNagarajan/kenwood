@@ -495,6 +495,8 @@ export function createDeck(stage, pixels) {
         night = settings.night;
         scene.background = room;
         studio.setNight(night);
+        optics.setNight(night);
+        lensCover.material.uniforms.night.value = night;
         screenBackground.set(night ? '#020304' : '#050408');
         if (macro) scene.background = screenBackground;
       }

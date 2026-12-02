@@ -231,15 +231,15 @@ export function makeReadout() {
     const coolOn = state.ice !== WHITE_PATTERNS+2;
     letters('RED',47,253,16,warmOn ? warm : coolDim,'center');
     letters('WHT',1352,253,16,coolOn ? '#76caf3' : coolDim,'center');
-    letters('LOW',48,282,12,'#807aa2','center',0);
-    letters('HIGH',1352,282,12,'#807aa2','center',0);
+    letters('LOW',48,282,12,night ? '#494458' : '#807aa2','center',0);
+    letters('HIGH',1352,282,12,night ? '#494458' : '#807aa2','center',0);
     for (let side=0; side<2; side++) {
       const x=side ? 1337 : 31;
       for (let i=0; i<11; i++) {
         const y = 554-i*22;
         const tone = i > 7 ? '#f66755' : i > 4 ? '#6494f4' : '#57d4d9';
         bar(x,y,31,6,i<meters[side] ? tone : i>7?(night ? '#1c101a' : '#6d2a58'):(night ? '#141120' : '#473175'));
-        bar(side?x-8:x+37,y+2,4,1,'#71639b');
+        bar(side?x-8:x+37,y+2,4,1,night ? '#2f283a' : '#71639b');
       }
       const id=side ? state.ice : state.red;
       const count=side ? WHITE_PATTERNS : RED_PATTERNS;
