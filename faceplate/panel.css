@@ -229,6 +229,7 @@ body.physical.screen-view.dark-cabin { background:#020304; }
 .screen-view.flat .stage { cursor:default; touch-action:auto; }
 .screen-view.flat #display-view { display:none; }
 .stage:focus { outline:none; }
+#viewing-filters { position:absolute; pointer-events:none; }
 .screen-view.dark-cabin[data-night-look="Cabin"] .stage canvas { filter:url(#cab-light); }
 .screen-view.dark-cabin[data-night-look="Unlit road"] .stage canvas { filter:url(#rural-light); }
 body:not(.screen-view) #night-look, body:not(.dark-cabin) #night-look { display:none; }
