@@ -38,6 +38,8 @@ File arguments keep their order. Directories expand recursively in filename orde
 
 The terminal view supports Space, arrows, `[`, `]`, and V. Q, Esc, or Ctrl+C exits it.
 
+To make a personal build that starts with one song, set `KENWOOD_STARTUP_AUDIO` to a local supported audio file when running `cargo build --release --locked`. On Windows with MSVC, run this in a Visual Studio Developer Command Prompt with the Windows SDK installed so `rc.exe` is on the path. The executable embeds the audio, uses its filename as the track title, and plays it when launched without arguments. Opening files and selecting Demo still work as usual.
+
 ## Inside the receiver
 
 Rust owns the file library, playback, seek, and spectrum analysis. A bounded PCM queue feeds a 4096-point Hann-windowed FFT with 75% overlap. The analyzer retains stereo energy and maps it into 32 logarithmic bands with time based attack, decay, and peak hold. The display projects the bands onto an 18-lane perspective grid. A shared driver feeds the separate colors in both the WebGL and Canvas renderers.

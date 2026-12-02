@@ -8,11 +8,15 @@ use std::{
 pub enum Track {
     File(PathBuf),
     Demo(usize),
+    #[cfg(bundled_startup_track)]
+    Bundled,
 }
 
 impl Track {
     pub fn title(&self) -> String {
         match self {
+            #[cfg(bundled_startup_track)]
+            Self::Bundled => env!("KENWOOD_AUDIO_TITLE").to_owned(),
             Self::File(p) => p
                 .file_stem()
                 .unwrap_or_default()
@@ -23,6 +27,14 @@ impl Track {
             }
         }
     }
+}
+
+pub fn startup(paths: Vec<OsString>) -> io::Result<Vec<Track>> {
+    #[cfg(bundled_startup_track)]
+    if paths.is_empty() {
+        return Ok(vec![Track::Bundled]);
+    }
+    collect(paths)
 }
 
 pub fn collect(paths: Vec<OsString>) -> io::Result<Vec<Track>> {

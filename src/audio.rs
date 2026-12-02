@@ -12,6 +12,38 @@ use std::{
 };
 pub type Error = Box<dyn std::error::Error>;
 type Input = Box<dyn Source<Item = f32> + Send>;
+
+#[cfg(all(bundled_startup_track, windows, target_env = "msvc"))]
+fn bundled_audio() -> Result<&'static [u8], Error> {
+    use std::{ptr, slice};
+    use windows_sys::Win32::System::LibraryLoader::{
+        FindResourceW, LoadResource, LockResource, SizeofResource,
+    };
+    // The main module and its read-only RCDATA resource live for the entire process.
+    unsafe {
+        let module = ptr::null_mut();
+        let resource = FindResourceW(module, 37801usize as _, 10usize as _);
+        if resource.is_null() {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let size = SizeofResource(module, resource) as usize;
+        let handle = LoadResource(module, resource);
+        if handle.is_null() {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        let bytes = LockResource(handle).cast::<u8>();
+        if bytes.is_null() || size == 0 || size > isize::MAX as usize {
+            return Err("Invalid bundled audio resource".into());
+        }
+        Ok(slice::from_raw_parts(bytes, size))
+    }
+}
+
+#[cfg(all(bundled_startup_track, not(all(windows, target_env = "msvc"))))]
+fn bundled_audio() -> Result<&'static [u8], Error> {
+    Ok(include_bytes!(env!("KENWOOD_AUDIO_PATH")))
+}
+
 struct Tap {
     source: Input,
     tx: SyncSender<Block>,
@@ -91,6 +123,17 @@ impl Audio {
     }
     pub fn load(&mut self, t: &Track, volume: u8) -> Result<(), Error> {
         let source: Input = match t {
+            #[cfg(bundled_startup_track)]
+            Track::Bundled => {
+                let bytes = bundled_audio()?;
+                Box::new(
+                    Decoder::builder()
+                        .with_data(std::io::Cursor::new(bytes))
+                        .with_byte_len(bytes.len() as u64)
+                        .with_seekable(true)
+                        .build()?,
+                )
+            }
             Track::Demo(i) => Box::new(Demo::new(*i)),
             Track::File(p) => Box::new(Decoder::try_from(File::open(p)?)?),
         };

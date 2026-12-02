@@ -46,11 +46,11 @@ fn run() -> Result<(), Error> {
     }
     if args.iter().any(|v| v == "--help" || v == "-h") {
         println!(
-            "Kenwood | Crosslight Receiver\n\nkenwood [--terminal] [FILE or DIRECTORY ...]\n\nNo arguments plays three original synthesized demo tracks. Folders are scanned recursively.\n\nSpace: play/pause or replay   Left/Right: previous/next   Up/Down: volume\n[ / ]: seek five seconds   V: spectrum / mirror / demo scan   Q or Esc: quit"
+            "Kenwood | Crosslight Receiver\n\nkenwood [--terminal] [FILE or DIRECTORY ...]\n\nLaunch without arguments to play the built-in music. Folders are scanned recursively.\n\nSpace: play/pause or replay   Left/Right: previous/next   Up/Down: volume\n[ / ]: seek five seconds   V: spectrum / mirror / demo scan   Q or Esc: quit"
         );
         return Ok(());
     }
-    let tracks = library::collect(args)?;
+    let tracks = library::startup(args)?;
     let mut app = AppState::new(tracks);
     let mut audio = Audio::open()?;
     app.select(&mut audio, 0, 1, false)?;
