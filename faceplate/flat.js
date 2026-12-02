@@ -180,7 +180,7 @@ export function makeFlatDisplay(stage, pixels) {
       ctx.setTransform(scale,0,0,scale,canvas.width/2,canvas.height/2);
       paintGlass(ctx,lighting.night);
       paintSpectrum(ctx,pixels,lighting.analyzer,lighting.night);
-      ctx.globalAlpha=Math.min(1,Math.sqrt(lighting.ink*(lighting.night ? 1.70 : 1)));
+      ctx.globalAlpha=Math.min(1,Math.sqrt(lighting.ink*(lighting.night ? 1.38 : 1)));
       ctx.drawImage(readout.canvas,-width/2,-height/2,width,height);
       ctx.globalAlpha=1;
     },

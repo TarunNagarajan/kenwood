@@ -1,5 +1,5 @@
 import {
-  Mesh, ShaderMaterial
+  Mesh, ShaderMaterial, Vector3
 } from './vendor/renderer.js';
 import { formedSurface } from './surface.js';
 
@@ -125,7 +125,7 @@ export function coatedCover(contour) {
 
 export function emissiveInk(map) {
   return new ShaderMaterial({
-    uniforms: { ink: { value: map }, glow: { value: 1 } },
+    uniforms: { ink: { value: map }, glow: { value: 1 }, transmission: { value: new Vector3(1,1,1) } },
     vertexShader: `
       varying vec2 film;
       void main() {
@@ -136,10 +136,11 @@ export function emissiveInk(map) {
     fragmentShader: `
       uniform sampler2D ink;
       uniform float glow;
+      uniform vec3 transmission;
       varying vec2 film;
       void main() {
         vec4 pixel = texture2D(ink, film);
-        gl_FragColor = vec4(pixel.rgb * 1.51 * glow, pixel.a);
+        gl_FragColor = vec4(pixel.rgb * transmission * 1.51 * glow, pixel.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }

@@ -327,6 +327,11 @@ export function makeTube() {
       board.material.uniforms.room.value=ambient;
       envelope.material.uniforms.room.value=.68*ambient;
       ink.material.uniforms.glow.value=gain;
+      // The register and analyzer sit behind the same dyed window. Match the
+      // printed characters to the complete Cycles scene at headlight brightness.
+      const transmission=ink.material.uniforms.transmission.value;
+      if (night) transmission.set(.57,.57,.72);
+      else transmission.set(1,1,1);
       readout.setNight(night);
     },
     dispose() { texture.dispose(); }
