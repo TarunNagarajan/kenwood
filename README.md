@@ -4,6 +4,8 @@ A Windows music player with a close-up of the Kenwood DPX-990MD fluorescent disp
 
 ![Kenwood Crosslight screen displaying the built-in demo](docs/crosslight-screen.png)
 
+The [editable Blender reference](reference/Crosslight.blend) contains the complete animated display and an isolated red and cyan electrode study.
+
 ## Run
 
 Open the Windows executable or run `cargo run --release --locked`. The app opens on the glass at the headlight-on setting. Press **F11** for fullscreen. **N** switches to bench lighting. **D** steps the analyzer brightness down and **Shift+D** steps the characters down. Each control wraps from step 1 to 13. Changing a preset or color pattern briefly shows its name on the glass before the track and clock return. The two lighting modes remember their own levels while the player is open. Drag the screen to change the viewing angle and scroll to zoom.

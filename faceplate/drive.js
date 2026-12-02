@@ -1,5 +1,5 @@
-// One physical lane contains separate cool and warm phosphor pads. Screen rows and
-// lane count are inferred from the close-up, not a claim about the original driver IC.
+// Each tread accepts independent red and ice drive values. The displayed row
+// and lane counts are estimates from photographs of operating receivers.
 export const LANES = 18;
 export const ROWS = 32;
 export const RED_PATTERNS = 6;
