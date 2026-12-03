@@ -1,5 +1,6 @@
 [package]
 name = "kenwood"
+authors = ["Tarun Nagarajan"]
 version = "0.1.0"
 edition = "2024"
 description = "bringing back retro music player displays to my terminal window."
