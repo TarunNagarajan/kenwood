@@ -1,10 +1,19 @@
 # Kenwood Crosslight Receiver
 
-A Windows music player with a close-up of the Kenwood DPX-990MD fluorescent display. Independent red and cyan layers move with the audio behind a smoked glass envelope, alongside the dot-matrix track number and clock.
+A Windows music player inspired by the Kenwood DPX-990MD display as seen in a dark cabin. Independent red and cyan layers move with the audio beneath a dot-matrix track number and clock.
 
 ![Kenwood Crosslight screen displaying the built-in demo](docs/crosslight-screen.png)
 
-The [editable Blender reference](reference/Crosslight.blend) contains the complete animated display and an isolated red and cyan electrode study.
+## How the display gets its look
+
+- **Reference photos and footage.** Images of working receivers guided the taper of the spectrum grid, the short angled ends on the bars, and the shape of the track and clock characters.
+- **Layered glass and phosphor.** The glowing pads, dark backing, transparent envelope, and smoked front window sit at different depths. The glass tints the light, and unlit pads are faintly visible in the dark.
+- **Light scatter and highlight roll-off.** The renderer spreads a small fraction of each bright stroke into its surroundings to create a soft halo. It also eases the brightest strokes toward the monitor’s limit so their edges stay visible.
+- **Independent red and cyan response.** Each color has its own pattern and rise and fall speeds. The two traces can weave through the same part of the screen and fade at different rates as the music changes.
+- **Night presets and dimmers.** Cabin brings the cyan toward aqua and darkens the glass. Unlit road lowers the overall light and softens the edges a little more. Reference shows the base render. The analyzer and characters have separate brightness controls.
+- **Blender Cycles light study.** A close-up of one red and one cyan pad helped tune how wide the lit strokes appear in the live player. The editable file also includes the full animated display. [Blender reference](reference/Crosslight.blend)
+
+The colors and brightness are visual estimates. The look varies with the monitor and room lighting. [Reference footage and renderer notes](docs/crosslight.md)
 
 ## Run
 
@@ -34,6 +43,7 @@ File arguments keep their order. Directories expand recursively in filename orde
 | F2 | Switch screen / receiver view |
 | O | Tilt the media door in receiver view |
 | N | Switch between bench and night lighting |
+| G | Cycle night looks in screen view |
 | F11 | Toggle fullscreen |
 | Ctrl+O | Open files |
 | L | Show the queue |
